@@ -105,6 +105,23 @@ kbd{font:12px ui-monospace,Consolas,monospace;background:#fff;border:1px solid #
 .handle.tgt{background:#e08a00;border-color:#e08a00;transform:scale(1.35)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#2b2f36;color:#fff;padding:7px 14px;border-radius:8px;font-size:13px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.show{opacity:.92}
+#filewrap{position:relative;display:inline-flex;align-items:center}
+#fileMenu{display:none;position:absolute;top:100%;left:auto;right:0;margin-top:4px;min-width:240px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:4px;z-index:30;white-space:nowrap}
+#fileMenu.open{display:block}
+#fileMenu button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:16px;height:30px;min-width:0;padding:0 10px;border-radius:7px;font:inherit;border:0;background:transparent;color:#444b55;cursor:pointer;text-align:left}
+#fileMenu button:hover,#fileMenu button.on{background:#e9edfd;color:var(--accent)}
+#fileMenu .k{font-size:11px;color:var(--muted);letter-spacing:.02em}
+#fileMenu .menusep{height:1px;background:var(--line);margin:4px 6px}
+#fileMenu .sub{position:relative}
+#recentMenu{display:none;position:absolute;left:auto;right:100%;top:0;margin-right:2px;min-width:220px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:4px;z-index:31}
+#fileMenu .sub:hover #recentMenu,#recentMenu.open{display:block}
+#docTitle{max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;font-size:12.5px;color:#444b55;font-weight:600}
+#docTitle.dirty{color:#1f2328}
+#restoreBar{display:none;position:fixed;z-index:15;top:60px;left:50%;transform:translateX(-50%);align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;box-shadow:0 4px 18px rgba(0,0,0,.08);white-space:nowrap;max-width:calc(100% - 24px)}
+#restoreBar.open{display:flex}
+#restoreBar span{font-size:13px;color:#444b55}
+#askBox .card{max-width:420px}
+#askBox p{margin:0 0 4px;color:#444b55}
 </style></head><body>
 <div id="stage" tabindex="-1" class="sel-tool">
   <div id="world">
@@ -144,12 +161,27 @@ kbd{font:12px ui-monospace,Consolas,monospace;background:#fff;border:1px solid #
   <button id="b-redo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 000 11H13"/></svg></button>
   <button id="b-fit" title="Fit to content (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   <span class="sep"></span>
-  <button id="b-import" title="Import a tree (I)">Import</button>
+  <span id="filewrap">
+    <button id="b-file" title="File menu (Alt+F)" aria-haspopup="true" aria-expanded="false">File</button>
+    <div id="fileMenu" role="menu">
+      <button id="b-new" title="New notebook (Ctrl+N)">New<span class="k">Ctrl+N</span></button>
+      <button id="b-open" title="Open a .json file (Ctrl+O)">Open…<span class="k">Ctrl+O</span></button>
+      <div class="sub" id="recentWrap"><button id="b-recent" type="button">Open recent</button><div id="recentMenu"></div></div>
+      <button id="b-save" title="Save (Ctrl+S)">Save<span class="k">Ctrl+S</span></button>
+      <button id="b-saveas" title="Save as (Ctrl+Shift+S)">Save as…<span class="k">Ctrl+Shift+S</span></button>
+      <div class="menusep"></div>
+      <button id="b-png" title="Export PNG">Export PNG</button>
+      <button id="b-svg" title="Export SVG">Export SVG</button>
+      <button id="b-pdf" title="Export PDF">Export PDF</button>
+      <button id="b-png-sel" hidden>Export selection as PNG</button>
+      <button id="b-svg-sel" hidden>Export selection as SVG</button>
+      <button id="b-pdf-sel" hidden>Export selection as PDF</button>
+      <div class="menusep"></div>
+      <button id="b-import" title="Import a tree (I)">Import a tree<span class="k">I</span></button>
+    </div>
+  </span>
+  <span id="docTitle">Untitled</span>
   <button id="b-image" title="Insert an image (Shift+I, or paste / drop one)">Image</button>
-  <button id="b-open" title="Open a .json file (Ctrl+O)">Open</button>
-  <button id="b-save" title="Save as .json (Ctrl+S)">Save</button>
-  <button id="b-png" title="Export PNG">PNG</button>
-  <button id="b-svg" title="Export SVG">SVG</button>
   <button id="b-help" title="Shortcuts (?)">?</button>
 </div>
 <div id="linkbar" class="ui"></div>
@@ -229,9 +261,12 @@ kbd{font:12px ui-monospace,Consolas,monospace;background:#fff;border:1px solid #
 <div class="kv"><span>Write on an image</span><span>double-click it / <kbd>Enter</kbd> (locked)</span></div>
 <div class="kv"><span>Draw on an image</span><span>lock it, then <kbd>P</kbd> / <kbd>R</kbd> ...</span></div>
 <div class="kv"><span>Import a tree</span><span><kbd>I</kbd>, or paste it</span></div>
-<div class="kv"><span>Save / open .json</span><span><kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>Ctrl</kbd>+<kbd>O</kbd></span></div>
-<div class="kv"><span>Export picture</span><span>PNG / SVG buttons</span></div>
-<div class="kv"><span>Autosave</span><span>always on (this browser)</span></div>
+<div class="kv"><span>File menu</span><span><kbd>Alt</kbd>+<kbd>F</kbd></span></div>
+<div class="kv"><span>New notebook</span><span><kbd>Ctrl</kbd>+<kbd>N</kbd></span></div>
+<div class="kv"><span>Open / drop a .json</span><span><kbd>Ctrl</kbd>+<kbd>O</kbd>, or drop it on the canvas</span></div>
+<div class="kv"><span>Save / Save as</span><span><kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></span></div>
+<div class="kv"><span>Export picture</span><span>PNG / SVG / PDF (File menu)</span></div>
+<div class="kv"><span>Autosave</span><span>this browser; offers to restore after a reload</span></div>
 <div class="kv"><span>This help</span><span><kbd>?</kbd></span></div>
 </div></div>
 <div class="row"><button class="btn" id="helpClose">Close</button></div>
@@ -244,6 +279,13 @@ kbd{font:12px ui-monospace,Consolas,monospace;background:#fff;border:1px solid #
 <button class="btn" id="impCancel">Cancel</button><button class="btn primary" id="impGo">Import</button></div>
 </div></div>
 <div id="toast"></div>
+<div id="restoreBar" class="ui"><span id="restoreMsg">Restored unsaved work from your last session.</span><button class="btn primary" id="restoreKeep">Keep</button><button class="btn" id="restoreDiscard">Discard</button></div>
+<div class="overlay" id="askBox"><div class="card">
+  <h2 id="askTitle">Unsaved changes</h2>
+  <p id="askMsg">This notebook has unsaved changes.</p>
+  <div class="row"><button class="btn" id="askCancel">Cancel</button><button class="btn" id="askDiscard">Discard</button><button class="btn primary" id="askSave">Save</button></div>
+</div></div>
+
 
 <script>
 /* ===== Tree parser (reused from tree_editor.html: same regexes and rules) ===== */
@@ -326,6 +368,7 @@ var drag = null, spaceDown = false, editingId = null, editingNew = false, editSt
 var noteEls = {}, linkGeom = {};
 var hist = [], hi = -1;
 var clip = null, pasteN = 0, pendingPaste = null, lassoPoly = null, pasteAtMouse = false;
+var fileName = 'Untitled', fileHandle = null, cleanSnap = '', fileDirty = false, askFn = null, RECENT_KEY = 'notebook.v1.recent';
 var lastMouse = {x: innerWidth / 2, y: innerHeight / 2};
 var labelFor = null, tlink = null, linkCyc = null, eraserMode = 'stroke';
 var optFocus = false, optIx = 0, optHidden = false, optActs = [], optColIx = -1, optChoice = 0;
@@ -743,10 +786,12 @@ function commit(){
   hist = hist.slice(0, hi + 1); hist.push(s);
   if (hist.length > 300) hist.shift();
   hi = hist.length - 1; scheduleSave();
+  fileDirty = JSON.stringify(doc) !== cleanSnap; refreshDocTitle();
 }
 function restore(s){
   doc = JSON.parse(s);
   sel.forEach(function(id){ if (!getNote(id) && !getItem(id) && !getLink(id)) sel.delete(id); });
+  fileDirty = JSON.stringify(doc) !== cleanSnap; refreshDocTitle();
   render();
 }
 function undo(){ if (editingId) finishEdit(); if (hi > 0){ hi--; restore(hist[hi]); } }
@@ -761,12 +806,19 @@ function applyPrefs(pr){
   ['pen', 'shape', 'arrow', 'hl'].forEach(function(g){ var v = +pr.widths[g]; if (v >= 1 && v <= 24) widths[g] = Math.round(v); });
 }
 var quotaWarned = false;
-function saveNow(){ try { localStorage.setItem(KEY, JSON.stringify({v: 1, doc: doc, view: view, prefs: prefs()})); }
-  catch(e){ if (!quotaWarned){ quotaWarned = true; toast('Too big for autosave (images?) - use Save to keep a .json'); } } }
+function saveNow(){ try { localStorage.setItem(KEY, JSON.stringify({v: 1, doc: doc, view: view, prefs: prefs()}));
+    try { localStorage.setItem(KEY + '.meta', JSON.stringify({name: fileName, dirty: fileDirty, savedAt: Date.now()})); } catch(e2){}
+  }
+  catch(e){ if (!quotaWarned){ quotaWarned = true; toast('Too big for autosave (images?) - use Save to keep a .json'); } try { localStorage.setItem(KEY + '.idb', '1'); } catch(e3){} saveSessionIdb(); return; }
+  try { localStorage.removeItem(KEY + '.idb'); } catch(e4){} saveSessionIdb();
+}
 function validDoc(d){ return d && Array.isArray(d.notes) && Array.isArray(d.links) && Array.isArray(d.items); }
 function load(){
   try { var o = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (o && validDoc(o.doc)){ doc = o.doc; if (o.view && o.view.z) view = o.view; } if (o) applyPrefs(o.prefs); } catch(e){}
+  try { var meta = JSON.parse(localStorage.getItem(KEY + '.meta') || 'null');
+    if (meta){ if (meta.name) fileName = meta.name; if (meta.dirty) fileDirty = true; }
+  } catch(e){}
 }
 
 /* ---------- notes ---------- */
@@ -1696,7 +1748,10 @@ $('imgIn').addEventListener('change', function(){ if (this.files[0]) insertImage
 stage.addEventListener('dragover', function(e){ e.preventDefault(); });
 stage.addEventListener('drop', function(e){
   e.preventDefault();
-  var f = e.dataTransfer && Array.from(e.dataTransfer.files).find(function(f){ return /^image\//.test(f.type); });
+  var files = e.dataTransfer && Array.from(e.dataTransfer.files || []);
+  var docf = files.find(function(f){ return /\.json$/i.test(f.name) || f.type === 'application/json' || f.type === 'text/plain'; });
+  if (docf){ maybeDiscard(function(){ openFile(docf); }); return; }
+  var f = files.find(function(f){ return /^image\//.test(f.type); });
   if (f) insertImageFile(f, toWorld(e.clientX, e.clientY));
 });
 
@@ -1833,20 +1888,241 @@ function download(blob, name){
   var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
 }
-function saveFile(){ if (editingId) finishEdit(); download(new Blob([JSON.stringify({app: 'notebook', v: 1, doc: doc, prefs: prefs()}, null, 1)], {type: 'application/json'}), 'notebook-' + stamp() + '.json'); toast('Saved a .json file'); }
-function openFile(f){
+function filePayload(){ return {app: 'notebook', v: 1, doc: doc, prefs: prefs()}; }
+function fileBlob(){ return new Blob([JSON.stringify(filePayload(), null, 1)], {type: 'application/json'}); }
+function suggestedJsonName(){
+  var n = fileName && fileName !== 'Untitled' ? fileName : 'notebook-' + stamp();
+  return /\.json$/i.test(n) ? n : n + '.json';
+}
+function displayName(n){ return String(n || 'Untitled').replace(/\.json$/i, '') || 'Untitled'; }
+function canUseFSAccess(){ return typeof window.showSaveFilePicker === 'function' && (window.__nbForceFS || !/HeadlessChrome/i.test(navigator.userAgent || '')); }
+function markClean(){ cleanSnap = JSON.stringify(doc); fileDirty = false; refreshDocTitle(); scheduleSave(); }
+function refreshDocTitle(){
+  var label = (fileDirty ? '\u2022 ' : '') + (fileName || 'Untitled');
+  var el = $('docTitle'); if (el){ el.textContent = label; el.className = fileDirty ? 'dirty' : ''; el.title = label + (fileDirty ? ' (unsaved changes)' : ''); }
+  document.title = label + ' \u00b7 Notebook';
+}
+function emptyDoc(){ return {notes: [], links: [], items: []}; }
+function isEmptyNotebook(){ return !doc.notes.length && !doc.links.length && !doc.items.length; }
+function newDocument(force){
+  if (!force && fileDirty){ maybeDiscard(function(){ newDocument(true); }); return; }
+  if (editingId) finishEdit();
+  doc = emptyDoc(); sel.clear(); hist = []; hi = -1; fileHandle = null; fileName = 'Untitled';
+  hideRestore(); closeFileMenu(); commit(); markClean(); render(); applyView(); toast('New notebook');
+}
+function saveFile(asNew){
+  if (editingId) finishEdit();
+  if (!asNew && fileHandle && fileHandle.createWritable){
+    fileHandle.createWritable().then(function(w){ return w.write(fileBlob()).then(function(){ return w.close(); }); })
+      .then(function(){ markClean(); rememberRecent(fileName, fileHandle); toast('Saved ' + fileName); })
+      .catch(function(){ saveFile(true); });
+    return;
+  }
+  if (canUseFSAccess()){
+    var opts = {suggestedName: suggestedJsonName(), types: [{description: 'Notebook', accept: {'application/json': ['.json']}}]};
+    showSaveFilePicker(opts).then(function(h){
+      fileHandle = h; if (h && h.name) fileName = displayName(h.name);
+      return h.createWritable().then(function(w){ return w.write(fileBlob()).then(function(){ return w.close(); }); });
+    }).then(function(){ markClean(); rememberRecent(fileName, fileHandle); toast('Saved ' + fileName); closeFileMenu(); })
+      .catch(function(e){ if (e && e.name === 'AbortError') return; saveFileDownload(); });
+    return;
+  }
+  saveFileDownload();
+}
+function saveFileDownload(){
+  var name = suggestedJsonName();
+  download(new Blob([JSON.stringify({app: 'notebook', v: 1, doc: doc, prefs: prefs()}, null, 1)], {type: 'application/json'}), name);
+  fileName = displayName(name); markClean(); rememberRecent(fileName, null); toast('Saved ' + name); closeFileMenu();
+}
+function saveAs(){ fileHandle = null; saveFile(true); }
+function openFromPicker(){
+  maybeDiscard(function(){
+    if (canUseFSAccess() && typeof window.showOpenFilePicker === 'function'){
+      showOpenFilePicker({types: [{description: 'Notebook', accept: {'application/json': ['.json']}}], multiple: false}).then(function(hs){
+        var h = hs && hs[0]; if (!h) return;
+        return h.getFile().then(function(f){ openFile(f, h); });
+      }).catch(function(e){ if (e && e.name !== 'AbortError') $('fileIn').click(); });
+      return;
+    }
+    $('fileIn').click();
+  });
+}
+function openFile(f, handle){
   var rd = new FileReader();
   rd.onload = function(){
     var text = String(rd.result), o = null;
     try { o = JSON.parse(text); } catch(e){}
     var d = o && (o.doc || o);
-    if (validDoc(d)){ if (editingId) finishEdit(); doc = d; if (o.prefs) applyPrefs(o.prefs); sel.clear(); commit(); render(); fit(); toast('Opened ' + f.name); }
+    if (validDoc(d)){ if (editingId) finishEdit(); doc = d; if (o.prefs) applyPrefs(o.prefs); sel.clear(); commit(); render(); fit(); toast('Opened ' + f.name);
+      fileHandle = handle || null; fileName = displayName(f.name || (handle && handle.name) || 'Untitled'); markClean(); rememberRecent(fileName, fileHandle); hideRestore(); }
     else if (importTree(text)) toast('Imported tree from ' + f.name);
     else toast('Could not read ' + f.name);
   };
   rd.readAsText(f);
 }
 $('fileIn').addEventListener('change', function(){ if (this.files[0]) openFile(this.files[0]); this.value = ''; });
+function maybeDiscard(ok){
+  if (!fileDirty){ ok(); return; }
+  askUnsaved(ok);
+}
+function askUnsaved(ok){
+  var box = $('askBox'); box.classList.add('open');
+  $('askMsg').textContent = '\u201c' + (fileName || 'Untitled') + '\u201d has unsaved changes.';
+  askFn = ok;
+}
+function closeAsk(){ $('askBox').classList.remove('open'); askFn = null; }
+function rememberRecent(name, handle){
+  var rec = loadRecent().filter(function(r){ return r.name !== name; });
+  rec.unshift({name: name, at: Date.now()});
+  rec = rec.slice(0, 8);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(rec.map(function(r){ return {name: r.name, at: r.at}; }))); } catch(e){}
+  rememberRecentHandle(name, handle, rec);
+  renderRecent();
+}
+function loadRecent(){
+  try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch(e){ return []; }
+}
+function renderRecent(){
+  var el = $('recentMenu'); if (!el) return;
+  var rec = loadRecent();
+  el.innerHTML = rec.length ? rec.map(function(r, i){
+    var when = r.at ? new Date(r.at).toLocaleString() : '';
+    return '<button id="b-recent-' + i + '" data-i="' + i + '" title="' + esc(when) + '">' + esc(r.name) + '<span class="k">' + esc(when) + '</span></button>';
+  }).join('') : '<button disabled>No recent files</button>';
+  [].forEach.call(el.querySelectorAll('button[data-i]'), function(b){
+    b.addEventListener('click', function(e){ e.stopPropagation(); openRecent(+b.dataset.i); });
+  });
+}
+function openRecent(i){
+  var rec = loadRecent()[i]; if (!rec) return;
+  maybeDiscard(function(){
+    openRecentHandle(rec.name).then(function(ok){ if (!ok) toast('Use Open to pick \u201c' + rec.name + '\u201d from disk'); closeFileMenu(); });
+  });
+}
+function idb(fn){
+  return new Promise(function(res, rej){
+    try {
+      var req = indexedDB.open('notebook-idb', 1);
+      req.onupgradeneeded = function(){ var db = req.result; if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv'); };
+      req.onsuccess = function(){ var db = req.result, tx = db.transaction('kv', 'readwrite'), st = tx.objectStore('kv');
+        fn(st, function(v){ res(v); }, function(e){ rej(e); });
+        tx.oncomplete = function(){ db.close(); };
+      };
+      req.onerror = function(){ rej(req.error); };
+    } catch(e){ rej(e); }
+  });
+}
+function saveSessionIdb(){
+  idb(function(st){ st.put({v: 1, doc: doc, view: view, prefs: prefs(), name: fileName, dirty: fileDirty, savedAt: Date.now()}, 'session'); }).catch(function(){});
+}
+function rememberRecentHandle(name, handle, rec){
+  if (!handle) return;
+  idb(function(st, done){
+    var g = st.get('handles');
+    g.onsuccess = function(){
+      try {
+        var map = g.result || {}; map[name] = handle;
+        var req = st.put(map, 'handles');
+        req.onsuccess = function(){ done(); };
+        req.onerror = function(){ done(); };
+      } catch(e){ done(); }
+    };
+    g.onerror = function(){ done(); };
+  }).catch(function(){});
+}
+function openRecentHandle(name){
+  if (!canUseFSAccess()) return Promise.resolve(false);
+  return idb(function(st, done, fail){
+    var g = st.get('handles');
+    g.onsuccess = function(){ done((g.result || {})[name] || null); };
+    g.onerror = fail;
+  }).then(function(h){
+    if (!h || !h.getFile) return false;
+    var go = function(){ return h.getFile().then(function(f){ openFile(f, h); return true; }); };
+    if (h.queryPermission) return h.queryPermission({mode: 'read'}).then(function(p){
+      if (p === 'granted') return go();
+      if (h.requestPermission) return h.requestPermission({mode: 'read'}).then(function(p2){ return p2 === 'granted' ? go() : false; });
+      return false;
+    });
+    return go();
+  }).catch(function(){ return false; });
+}
+
+function loadSessionIdb(){
+  var useIdb = false; try { useIdb = localStorage.getItem(KEY + '.idb') === '1'; } catch(e){}
+  if (!useIdb) return;
+  if (doc.notes.length || doc.links.length || doc.items.length) return;
+  idb(function(st, done, fail){
+    var g = st.get('session');
+    g.onsuccess = function(){ done(g.result || null); };
+    g.onerror = fail;
+  }).then(function(o){
+    if (!o || !validDoc(o.doc)) return;
+    if (doc.notes.length || doc.links.length || doc.items.length) return;
+    doc = o.doc; if (o.view && o.view.z) view = o.view; if (o.prefs) applyPrefs(o.prefs);
+    if (o.name) fileName = o.name;
+    fileDirty = !!o.dirty;
+    if (!fileDirty) markClean();
+    applyView(); render(); commit();
+    if (fileDirty){ refreshDocTitle(); showRestore(); }
+  }).catch(function(){});
+}
+function hideRestore(){ var b = $('restoreBar'); if (b) b.classList.remove('open'); }
+function showRestore(){
+  var b = $('restoreBar'); if (!b) return;
+  $('restoreMsg').textContent = 'Restored unsaved work' + (fileName && fileName !== 'Untitled' ? ' in \u201c' + fileName + '\u201d' : '') + ' from your last session.';
+  b.classList.add('open');
+}
+function closeFileMenu(){ var m = $('fileMenu'), b = $('b-file'); if (m) m.classList.remove('open'); if (b) b.classList.remove('on'); if (b) b.setAttribute('aria-expanded', 'false'); }
+function openFileMenu(){
+  renderRecent();
+  var hasSel = sel.size > 0;
+  ['b-png-sel','b-svg-sel','b-pdf-sel'].forEach(function(id){ var el = $(id); if (el) el.hidden = !hasSel; });
+  $('fileMenu').classList.add('open'); $('b-file').classList.add('on'); $('b-file').setAttribute('aria-expanded', 'true');
+}
+function toggleFileMenu(){ if ($('fileMenu').classList.contains('open')) closeFileMenu(); else openFileMenu(); }
+function pdfFromJpeg(jpeg, w, h){
+  function nstr(x){ return String(Math.round(x)); }
+  var body = 'q ' + nstr(w) + ' 0 0 ' + nstr(h) + ' 0 0 cm /Im0 Do Q\n';
+  var parts = ['%PDF-1.4\n'], offs = [0];
+  function add(str){ offs.push(bufLen()); parts.push(str); }
+  function bufLen(){ var n = 0; parts.forEach(function(x){ n += typeof x === 'string' ? x.length : x.length; }); return n; }
+  var headers = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + nstr(w) + ' ' + nstr(h) + '] /Contents 4 0 R /Resources << /XObject << /Im0 5 0 R >> >> >>\nendobj\n',
+    '4 0 obj\n<< /Length ' + body.length + ' >>\nstream\n' + body + 'endstream\nendobj\n'
+  ];
+  headers.forEach(function(h){ add(h); });
+  add('5 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + nstr(w) + ' /Height ' + nstr(h) + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpeg.length + ' >>\nstream\n');
+  add(jpeg);
+  add('\nendstream\nendobj\n');
+  var xrefAt = bufLen();
+  var xref = 'xref\n0 6\n0000000000 65535 f \n';
+  for (var i = 1; i <= 5; i++) xref += ('0000000000' + offs[i]).slice(-10) + ' 00000 n \n';
+  add(xref);
+  add('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xrefAt + '\n%%EOF');
+  return new Blob(parts, {type: 'application/pdf'});
+}
+function rasterize(cb, onlySel){
+  var s = buildSVG(onlySel), img = new Image(), scale = 2;
+  img.onload = function(){
+    var c = document.createElement('canvas'); c.width = s.w * scale; c.height = s.h * scale;
+    var g = c.getContext('2d'); g.setTransform(scale, 0, 0, scale, 0, 0); g.drawImage(img, 0, 0);
+    cb(c, s);
+  };
+  img.onerror = function(){ toast('Export failed'); };
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s.svg);
+}
+function exportPDF(onlySel){
+  rasterize(function(c){
+    var data = c.toDataURL('image/jpeg', 0.92);
+    var raw = atob(data.split(',')[1]), arr = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+    download(pdfFromJpeg(arr, c.width, c.height), (onlySel ? 'selection-' : 'notebook-') + stamp() + '.pdf');
+    toast(onlySel ? 'Exported selection as PDF' : 'Exported PDF'); closeFileMenu();
+  }, onlySel);
+}
 function noteLines(n){
   var el = noteEls[n.id]; if (!el) return String(n.text).split('\n');
   var t = el.firstChild, tn = t.firstChild; if (!tn) return [''];
@@ -1860,15 +2136,19 @@ function noteLines(n){
   }
   lines.push(cur); return lines;
 }
-function buildSVG(){
+function buildSVG(onlySel){
   if (editingId) finishEdit();
-  var b = contentBBox() || {x: 0, y: 0, w: 200, h: 100}, pad = 40, W = Math.ceil(b.w + 2 * pad), H = Math.ceil(b.h + 2 * pad);
+  var ids = onlySel && sel.size ? new Set(sel) : null;
+  if (ids) doc.links.forEach(function(l){ if (ids.has(l.id) || (ids.has(l.from) && ids.has(l.to))){ ids.add(l.id); ids.add(l.from); ids.add(l.to); } });
+  var b = contentBBox(ids) || {x: 0, y: 0, w: 200, h: 100}, pad = 40, W = Math.ceil(b.w + 2 * pad), H = Math.ceil(b.h + 2 * pad);
   var out = ['<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="' + r1(b.x - pad) + ' ' + r1(b.y - pad) + ' ' + W + ' ' + H + '">',
     '<rect x="' + r1(b.x - pad) + '" y="' + r1(b.y - pad) + '" width="' + W + '" height="' + H + '" fill="#ffffff"/>'];
+  var want = function(id){ return !ids || ids.has(id); };
   var ordered = doc.notes.filter(function(n){ return n.img; }), linksDone = false;
   ordered = ordered.concat(['LINKS'], doc.notes.filter(function(n){ return !n.img; }));
   ordered.forEach(function(n){
-    if (n === 'LINKS'){ var G = allGeoms(), wd = {}; doc.links.forEach(function(l){ wd[l.from] = 1; wd[l.to] = 1; }); ['wire', 'pill'].forEach(function(mode){ doc.links.forEach(function(l){ if (G[l.id]) out.push(linkSvg(l, G[l.id], false, false, !!wd[l.id], mode)); }); }); return; }
+    if (n === 'LINKS'){ var G = allGeoms(), wd = {}; doc.links.forEach(function(l){ wd[l.from] = 1; wd[l.to] = 1; }); ['wire', 'pill'].forEach(function(mode){ doc.links.forEach(function(l){ if (G[l.id]) out.push(want(l.id) ? linkSvg(l, G[l.id], false, false, !!wd[l.id], mode) : ''); }); }); return; }
+    if (!want(n.id)) return;
     var r = noteRect(n), pal = PALETTE[n.c] || PALETTE[0];
     if (!n.locked) out.push('<rect x="' + (n.x + 0.5) + '" y="' + (n.y + 0.5) + '" width="' + (r.w - 1) + '" height="' + (r.h - 1) + '" rx="8" fill="' + pal.tint + '" stroke="' + pal.edge + '"/>');
     var fs = n.img ? 14 : (n.fs || 14), lh = fs * 1.45;
@@ -1879,16 +2159,16 @@ function buildSVG(){
     if (n.text) noteLines(n).forEach(function(line, i){ t += '<tspan x="' + tx + '" y="' + r1(ty + i * lh) + '" xml:space="preserve">' + esc(line) + '</tspan>'; });
     out.push(t + '</text>');
   });
-  doc.items.forEach(function(it){ out.push(itemSvg(it)); });
+  doc.items.forEach(function(it){ if (want(it.id)) out.push(itemSvg(it)); });
   out.push('</svg>'); return {svg: out.join(''), w: W, h: H};
 }
-function exportSVG(){ download(new Blob([buildSVG().svg], {type: 'image/svg+xml'}), 'notebook-' + stamp() + '.svg'); toast('Exported SVG'); }
-function exportPNG(){
-  var s = buildSVG(), img = new Image(), scale = 2;
+function exportSVG(onlySel){ download(new Blob([buildSVG(onlySel).svg], {type: 'image/svg+xml'}), (onlySel ? 'selection-' : 'notebook-') + stamp() + '.svg'); toast(onlySel ? 'Exported selection as SVG' : 'Exported SVG'); closeFileMenu(); }
+function exportPNG(onlySel){
+  var s = buildSVG(onlySel), img = new Image(), scale = 2;
   img.onload = function(){
     var c = document.createElement('canvas'); c.width = s.w * scale; c.height = s.h * scale;
     var g = c.getContext('2d'); g.scale(scale, scale); g.drawImage(img, 0, 0);
-    c.toBlob(function(bl){ download(bl, 'notebook-' + stamp() + '.png'); toast('Exported PNG'); }, 'image/png');
+    c.toBlob(function(bl){ download(bl, (onlySel ? 'selection-' : 'notebook-') + stamp() + '.png'); toast(onlySel ? 'Exported selection as PNG' : 'Exported PNG'); closeFileMenu(); }, 'image/png');
   };
   img.onerror = function(){ toast('PNG export failed'); };
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s.svg);
@@ -2288,6 +2568,16 @@ document.addEventListener('keydown', function(e){
   var k = e.key, mod = e.ctrlKey || e.metaKey, lk = k.length === 1 ? k.toLowerCase() : k;
   if (helpOpen()){ if (k === 'Escape' || k === '?'){ e.preventDefault(); toggleHelp(false); } return; }
   if ($('importBox').classList.contains('open')) return;
+  if ($('askBox').classList.contains('open')){
+    if (k === 'Escape'){ e.preventDefault(); closeAsk(); } return;
+  }
+  if ($('fileMenu').classList.contains('open') && (k === 'Escape' || k === 'ArrowDown' || k === 'ArrowUp' || k === 'Enter')){
+    if (k === 'Escape'){ e.preventDefault(); closeFileMenu(); return; }
+    var items = [].filter.call($('fileMenu').querySelectorAll('button'), function(b){ return !b.disabled && !b.hidden; });
+    var cur = items.indexOf(document.activeElement); if (cur < 0) cur = $('fileMenu').querySelector('.on') ? items.indexOf($('fileMenu').querySelector('.on')) : -1;
+    if (k === 'ArrowDown' || k === 'ArrowUp'){ e.preventDefault(); var nx = k === 'ArrowDown' ? cur + 1 : cur - 1; if (nx < 0) nx = items.length - 1; if (nx >= items.length) nx = 0; items.forEach(function(b){ b.classList.remove('on'); }); items[nx].classList.add('on'); items[nx].focus(); return; }
+    if (k === 'Enter' && cur >= 0){ e.preventDefault(); items[cur].click(); return; }
+  }
   if (mod){
     if (lk === 'z'){ e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (lk === 'y'){ e.preventDefault(); redo(); }
@@ -2295,8 +2585,9 @@ document.addEventListener('keydown', function(e){
     else if (lk === 'x'){ if (lassoPoly && lassoPoly.length >= 3){ e.preventDefault(); regionCut(lassoPoly); } else if (doCopy()){ e.preventDefault(); deleteSel(); } }
     else if (lk === 'v'){ clearTimeout(pendingPaste); pendingPaste = setTimeout(function(){ pendingPaste = null; pasteInternal(); }, 120); }
     else if (lk === 'a'){ e.preventDefault(); sel = new Set(doc.notes.filter(function(n){ return !n.locked; }).map(function(n){ return n.id; }).concat(doc.items.map(function(i){ return i.id; }))); render(); }
-    else if (lk === 's'){ e.preventDefault(); saveFile(); }
-    else if (lk === 'o'){ e.preventDefault(); $('fileIn').click(); }
+    else if (lk === 's'){ e.preventDefault(); e.shiftKey ? saveAs() : saveFile(); }
+    else if (lk === 'o'){ e.preventDefault(); openFromPicker(); }
+    else if (lk === 'n'){ e.preventDefault(); newDocument(); }
     else if (lk === 'l'){ e.preventDefault(); autoLayout(); }
     else if (k === ']' || k === '}' || k === '>' || k === '.'){ e.preventDefault(); stepFont(1); }
     else if (k === '[' || k === '{' || k === '<' || k === ','){ e.preventDefault(); stepFont(-1); }
@@ -2307,6 +2598,7 @@ document.addEventListener('keydown', function(e){
     return;
   }
   if (k === '?'){ e.preventDefault(); toggleHelp(); return; }
+  if (e.altKey && (lk === 'f') && !mod){ e.preventDefault(); toggleFileMenu(); return; }
   if (k === ' '){ e.preventDefault(); if (!spaceDown){ spaceDown = true; stage.classList.add('pan'); } return; }
   if (k === 'Escape'){
     if (drag){ drag = null; tempSvg.innerHTML = ''; marquee.style.display = 'none'; undoLive(); return; }
@@ -2400,8 +2692,25 @@ window.addEventListener('blur', function(){ spaceDown = false; stage.classList.t
 /* ---------- toolbar wiring ---------- */
 document.querySelectorAll('#toolbar [data-tool]').forEach(function(b){ b.addEventListener('click', function(){ if (b.dataset.tool === 'eraser' && tool === 'eraser') toggleEraser(); else setTool(b.dataset.tool); }); });
 $('b-undo').addEventListener('click', undo); $('b-redo').addEventListener('click', redo); $('b-fit').addEventListener('click', fit);
-$('b-import').addEventListener('click', openImport); $('b-image').addEventListener('click', function(){ $('imgIn').click(); }); $('b-open').addEventListener('click', function(){ $('fileIn').click(); });
-$('b-save').addEventListener('click', saveFile); $('b-png').addEventListener('click', exportPNG); $('b-svg').addEventListener('click', exportSVG);
+$('b-import').addEventListener('click', function(){ closeFileMenu(); openImport(); }); $('b-image').addEventListener('click', function(){ $('imgIn').click(); });
+$('b-file').addEventListener('click', function(e){ e.stopPropagation(); toggleFileMenu(); });
+$('b-new').addEventListener('click', function(){ closeFileMenu(); newDocument(); });
+$('b-open').addEventListener('click', function(){ closeFileMenu(); openFromPicker(); });
+$('b-save').addEventListener('click', function(){ saveFile(); });
+$('b-saveas').addEventListener('click', function(){ closeFileMenu(); saveAs(); });
+$('b-png').addEventListener('click', function(){ exportPNG(); });
+$('b-svg').addEventListener('click', function(){ exportSVG(); });
+$('b-pdf').addEventListener('click', function(){ exportPDF(); });
+$('b-png-sel').addEventListener('click', function(){ exportPNG(true); });
+$('b-svg-sel').addEventListener('click', function(){ exportSVG(true); });
+$('b-pdf-sel').addEventListener('click', function(){ exportPDF(true); });
+$('restoreKeep').addEventListener('click', hideRestore);
+$('restoreDiscard').addEventListener('click', function(){ hideRestore(); newDocument(true); });
+$('askCancel').addEventListener('click', closeAsk);
+$('askDiscard').addEventListener('click', function(){ var fn = askFn; closeAsk(); fileDirty = false; if (fn) fn(); });
+$('askSave').addEventListener('click', function(){ var fn = askFn; closeAsk(); saveFile(); var t = setInterval(function(){ if (!fileDirty){ clearInterval(t); if (fn) fn(); } }, 80); setTimeout(function(){ clearInterval(t); }, 8000); });
+document.addEventListener('click', function(e){ if ($('fileMenu').classList.contains('open') && !e.target.closest('#filewrap')) closeFileMenu(); });
+
 $('b-help').addEventListener('click', function(){ toggleHelp(); }); $('helpClose').addEventListener('click', function(){ toggleHelp(false); });
 $('help').addEventListener('pointerdown', function(e){ if (e.target === this) toggleHelp(false); });
 $('importBox').addEventListener('pointerdown', function(e){ if (e.target === this) closeImport(); });
@@ -2409,12 +2718,17 @@ $('z-in').addEventListener('click', function(){ zoomAt(innerWidth / 2, innerHeig
 $('z-out').addEventListener('click', function(){ zoomAt(innerWidth / 2, innerHeight / 2, 1 / 1.2); });
 $('zoomLbl').addEventListener('click', function(){ zoomAt(innerWidth / 2, innerHeight / 2, 1 / view.z); });
 document.querySelectorAll('#toolbar button, #zoombar button').forEach(function(b){ b.addEventListener('mousedown', function(e){ if (!editingId) e.preventDefault(); }); });
-window.addEventListener('beforeunload', function(){ if (editingId) finishEdit(); saveNow(); });
+window.addEventListener('beforeunload', function(e){ if (editingId) finishEdit(); saveNow(); if (fileDirty){ e.preventDefault(); e.returnValue = ''; } });
 
 /* ---------- start ---------- */
 load();
 setTool('select'); setColor(0); refreshWidthUI();
-applyView(); render(); commit();
+applyView(); render();
+if (!fileDirty) markClean();
+commit();
+if (fileDirty){ refreshDocTitle(); showRestore(); }
+renderRecent();
+loadSessionIdb();
 window.__nb = {
   get doc(){ return doc; }, get view(){ return view; }, get sel(){ return Array.from(sel); }, get tool(){ return tool; },
   get editingId(){ return editingId; }, get fontSize(){ return fontSize; }, get sizingId(){ return sizingId; }, get widths(){ return widths; }, get kbd(){ return kbd; }, get eraserMode(){ return eraserMode; }, get histLen(){ return hist.length; }, get hi(){ return hi; },
@@ -2425,8 +2739,12 @@ window.__nb = {
   get optColIx(){ return optColIx; }, get optChoice(){ return optChoice; },
   optionActs: function(){ return optActs.map(function(a){ return {id: a.id, name: a.name, key: a.key, cur: a.cur, choices: (a.choices || []).map(function(c){ return {id: c.id, name: c.name, val: c.val}; })}; }); },
   pip: pip, splitStrokeAtPoly: splitStrokeAtPoly, distToPoly: distToPoly,
-  get lassoPoly(){ return lassoPoly; }, get clip(){ return clip; }, get pasteAtMouse(){ return pasteAtMouse; }
+  get lassoPoly(){ return lassoPoly; }, get clip(){ return clip; }, get pasteAtMouse(){ return pasteAtMouse; },
+  get dirty(){ return fileDirty; }, get fileName(){ return fileName; },
+  fileJSON: function(){ return filePayload(); },
+  newDocument: newDocument, saveFile: saveFile, saveAs: saveAs, markClean: markClean, openFile: openFile
 };
+
 
 })();
 </script>
