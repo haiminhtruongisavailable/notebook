@@ -20,9 +20,15 @@ Press `?` in the app for the full list. Everything works from the keyboard; the 
 | Open a `.json` file | `Ctrl+O`, or drag a `.json` onto the page |
 | Save (in place) | `Ctrl+S` |
 | Save as | `Ctrl+Shift+S` |
+| Free-shape region | `B`: click points or drag freehand, `Enter` or the first point closes |
+| Edit points | `Shift+E` turns a rectangle or ellipse into a free shape; drag points, `+` adds one |
+| Smooth / sharp boundary | `U` |
+| Fill on / off | `Shift+F` |
+| Resize with 8 handles | drag a handle; `Shift` keeps the ratio, `Alt` from the centre, `Ctrl` turns snapping off |
+| Multi-point wire bends | select a connection, drag a dot to bend, drag a `+` to add a point, double-click or `Del` removes it |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
 | Zoom / fit | `+` `-` / `F` |
 
 ## Update later
 
-Replace `index.html` in this repo with a new copy of the app and push to `main`. GitHub Pages will republish automatically once it is enabled.
+Replace `index.html` in this repo with a new copy of the app and push to `main`. GitHub Pages will republish automatically.

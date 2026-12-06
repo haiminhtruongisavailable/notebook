@@ -148,6 +148,7 @@ kbd{font:12px ui-monospace,Consolas,monospace;background:#fff;border:1px solid #
   <span class="sep"></span>
   <button id="t-rect" data-tool="rect" title="Rectangle (R)"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2"/></svg></button>
   <button id="t-ellipse" data-tool="ellipse" title="Ellipse (O)"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8.5" ry="6.5"/></svg></button>
+  <button id="t-free" data-tool="free" title="Free-shape region (B): click points or drag freehand; Enter or the first point closes it"><svg viewBox="0 0 24 24"><path d="M5 9C6 5 11 4 14 6s6 1 5 6-3 7-8 6-6 1-6-4 0-3 0-5z"/></svg></button>
   <button id="t-line" data-tool="line" title="Line (L)"><svg viewBox="0 0 24 24"><path d="M5 19L19 5"/></svg></button>
   <button id="t-arrow" data-tool="arrow" title="Arrow (A)"><svg viewBox="0 0 24 24"><path d="M5 19L19 5M10 5h9v9"/></svg></button>
   <span class="sep"></span>
@@ -230,7 +231,7 @@ kbd{font:12px ui-monospace,Consolas,monospace;background:#fff;border:1px solid #
 <div class="kv"><span>Connect INTO a connection</span><span>drop on its label, or <kbd>C</kbd> + its label</span></div>
 <div class="kv"><span>Connection to a note / wire</span><span>select it, <kbd>C</kbd> (or drag its middle)</span></div>
 <div class="kv"><span>Two links, same pair</span><span>drawn side by side, never on top</span></div>
-<div class="kv"><span>Bend / reshape a connection</span><span>drag the handle; double-click resets</span></div>
+<div class="kv"><span>Bend / reshape a connection</span><span>select it: drag a dot to bend; drag a <b>+</b> ghost to add a point; double-click a point (or <kbd>Del</kbd> while hovering) removes it; Reset bend clears all</span></div>
 <div class="kv"><span>Move a label along its wire</span><span>drag the pill</span></div>
 <div class="kv"><span>Curve style: curved / straight / elbow</span><span><kbd>U</kbd></span></div>
 <div class="kv"><span>Options bar</span><span><kbd>/</kbd> then Left/Right, Down opens, <kbd>Enter</kbd>; <kbd>Esc</kbd> closes</span></div>
@@ -242,6 +243,10 @@ kbd{font:12px ui-monospace,Consolas,monospace;background:#fff;border:1px solid #
 </div><div>
 <h3>Shapes and drawing</h3>
 <div class="kv"><span>Rectangle / ellipse around selection</span><span><kbd>R</kbd> / <kbd>O</kbd></span></div>
+<div class="kv"><span>Free-shape region</span><span><kbd>B</kbd>: click points (or drag freehand), <kbd>Enter</kbd> or the first point closes, <kbd>Backspace</kbd> undoes a point, <kbd>Esc</kbd> cancels</span></div>
+<div class="kv"><span>Reshape a region / rectangle / ellipse</span><span>drag its points; <b>+</b> adds one; double-click removes; <kbd>Shift</kbd>+<kbd>E</kbd> turns a rectangle or ellipse into a free shape; <kbd>U</kbd> smooth / sharp</span></div>
+<div class="kv"><span>Resize with the 8 handles</span><span>drag a handle; <kbd>Shift</kbd> keeps the ratio, <kbd>Alt</kbd> grows from the centre, <kbd>Ctrl</kbd> turns snapping off</span></div>
+<div class="kv"><span>Outline dash / fill of a shape</span><span><kbd>D</kbd> cycles the dash; <kbd>Shift</kbd>+<kbd>F</kbd> fill on / off; options bar for more</span></div>
 <div class="kv"><span>Arrow / line next to selection</span><span><kbd>A</kbd> / <kbd>L</kbd></span></div>
 <div class="kv"><span>Size the new shape</span><span><kbd>Alt</kbd>+arrows, <kbd>Enter</kbd> done</span></div>
 <div class="kv"><span>Size any selected item again</span><span><kbd>S</kbd></span></div>
@@ -349,7 +354,7 @@ var PALETTE = [
   {ink:'#1f9d55', tint:'#e6f6ec', edge:'#a6dcb9'},
   {ink:'#e08a00', tint:'#fff4dc', edge:'#f0cf8a'},
   {ink:'#8250df', tint:'#f1eafd', edge:'#c9b2f3'}];
-var GROUP = {pen: 'pen', highlighter: 'hl', rect: 'shape', ellipse: 'shape', line: 'arrow', arrow: 'arrow'};
+var GROUP = {pen: 'pen', highlighter: 'hl', rect: 'shape', ellipse: 'shape', free: 'shape', line: 'arrow', arrow: 'arrow'};
 var LINK_COLOR = '#8b93a1', ACCENT = '#4f6bed';
 var SHAPES = {rect:1, ellipse:1, line:1, arrow:1};
 var LH = 20.3, PADX = 11, PADY = 8;
@@ -405,7 +410,31 @@ function distPoly(p, pts){
   if (pts.length === 1) return Math.hypot(p.x - pts[0][0], p.y - pts[0][1]);
   var m = Infinity; for (var i = 1; i < pts.length; i++) m = Math.min(m, distSeg(p, pts[i-1], pts[i])); return m;
 }
+function freeSegs(it){ return crSegs(toXY(it.pts), true); }
+function freePoly(it){
+  if (!it.smooth || it.pts.length < 3){ var o = it.pts.slice(); o.push(it.pts[0]); return o; }
+  return sampleSegs(freeSegs(it), 14);
+}
+function freeD(it){
+  if (!it.smooth || it.pts.length < 3) return 'M' + it.pts.map(function(q){ return r1(q[0]) + ' ' + r1(q[1]); }).join(' L') + ' Z';
+  return segsD(freeSegs(it), true);
+}
+// the middle of every boundary segment of a free shape (the + ghosts); ghost k sits between point k and point k+1
+function freeGhosts(it){
+  var n = it.pts.length, out = [];
+  if (!it.smooth || n < 3){ for (var i = 0; i < n; i++){ var a = it.pts[i], b = it.pts[(i + 1) % n]; out.push({x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2}); } return out; }
+  freeSegs(it).forEach(function(sg){ out.push(bez(sg.p0, sg.c1, sg.c2, sg.p3, 0.5)); });
+  return out;
+}
+function isFilled(it){ return it.fill != null && (it.t === 'rect' || it.t === 'ellipse' || it.t === 'free'); }
+function hasPts(it){ return it.t === 'pen' || it.t === 'free'; }
+function resizable(it){ return !!it && (it.t === 'rect' || it.t === 'ellipse' || it.t === 'free'); }
+function itemBox(it){
+  if (it.t === 'free'){ var b = polyBBox(freePoly(it)); return {l: b.x, t: b.y, r: b.x + b.w, b: b.y + b.h}; }
+  return {l: Math.min(it.x1, it.x2), t: Math.min(it.y1, it.y2), r: Math.max(it.x1, it.x2), b: Math.max(it.y1, it.y2)};
+}
 function itemPoly(it){
+  if (it.t === 'free') return freePoly(it);
   if (it.t === 'pen') return it.pts;
   var x1 = it.x1, y1 = it.y1, x2 = it.x2, y2 = it.y2;
   if (it.t === 'rect') return [[x1,y1],[x2,y1],[x2,y2],[x1,y2],[x1,y1]];
@@ -463,16 +492,67 @@ function headPts(x1, y1, x2, y2, size){
   var a = Math.atan2(y2 - y1, x2 - x1), s = 0.42;
   return [x2, y2, x2 - size * Math.cos(a - s), y2 - size * Math.sin(a - s), x2 - size * Math.cos(a + s), y2 - size * Math.sin(a + s)].map(r1).join(' ');
 }
-function itemSvg(it){
-  var ink = it.hl && !it.c ? '#f2c200' : (PALETTE[it.c] || PALETTE[0]).ink, base = ' stroke="' + ink + '" stroke-width="' + it.w + '" stroke-linecap="' + (it.hl ? 'butt' : 'round') + '" stroke-linejoin="round" fill="none"' + (it.hl ? ' stroke-opacity=".4"' : '');
-  if (it.t === 'pen') return '<path d="' + smoothPath(it.pts) + '"' + base + '/>';
+function idash(it){ return it.dash === 'dash' || it.dash === 'dot' ? it.dash : 'solid'; }
+function shapeEl(it, attrs){
   var x1 = it.x1, y1 = it.y1, x2 = it.x2, y2 = it.y2;
-  if (it.t === 'rect') return '<rect x="' + r1(Math.min(x1,x2)) + '" y="' + r1(Math.min(y1,y2)) + '" width="' + r1(Math.abs(x2-x1)) + '" height="' + r1(Math.abs(y2-y1)) + '" rx="6"' + base + '/>';
-  if (it.t === 'ellipse') return '<ellipse cx="' + r1((x1+x2)/2) + '" cy="' + r1((y1+y2)/2) + '" rx="' + r1(Math.abs(x2-x1)/2) + '" ry="' + r1(Math.abs(y2-y1)/2) + '"' + base + '/>';
+  if (it.t === 'free') return '<path d="' + freeD(it) + '"' + attrs + '/>';
+  if (it.t === 'rect') return '<rect x="' + r1(Math.min(x1,x2)) + '" y="' + r1(Math.min(y1,y2)) + '" width="' + r1(Math.abs(x2-x1)) + '" height="' + r1(Math.abs(y2-y1)) + '" rx="6"' + attrs + '/>';
+  return '<ellipse cx="' + r1((x1+x2)/2) + '" cy="' + r1((y1+y2)/2) + '" rx="' + r1(Math.abs(x2-x1)/2) + '" ry="' + r1(Math.abs(y2-y1)/2) + '"' + attrs + '/>';
+}
+// mode 'fill': only the translucent fill (drawn UNDER notes); default: the outline (and the line / arrow / pen strokes)
+function itemSvg(it, mode){
+  var ink = it.hl && !it.c ? '#f2c200' : (PALETTE[it.c] || PALETTE[0]).ink;
+  if (mode === 'fill'){
+    if (!isFilled(it)) return '';
+    var fk = (PALETTE[it.fill] || PALETTE[0]).ink;
+    return shapeEl(it, ' fill="' + (it.fill ? fk : '#2b2f36') + '" fill-opacity=".14" stroke="none"');
+  }
+  var dsh = idash(it), da = dsh === 'dash' ? ' stroke-dasharray="' + r1(Math.max(6, it.w * 3)) + ' ' + r1(Math.max(5, it.w * 2.2)) + '"' : dsh === 'dot' ? ' stroke-dasharray="0.1 ' + r1(Math.max(4, it.w * 2)) + '"' : '';
+  var base = ' stroke="' + ink + '" stroke-width="' + it.w + '" stroke-linecap="' + (it.hl ? 'butt' : 'round') + '" stroke-linejoin="round" fill="none"' + (it.hl ? ' stroke-opacity=".4"' : '') + (it.t === 'pen' ? '' : da);
+  if (it.t === 'pen') return '<path d="' + smoothPath(it.pts) + '"' + base + '/>';
+  if (it.t === 'rect' || it.t === 'ellipse' || it.t === 'free') return shapeEl(it, base);
+  var x1 = it.x1, y1 = it.y1, x2 = it.x2, y2 = it.y2;
   var s = '<line x1="' + r1(x1) + '" y1="' + r1(y1) + '" x2="' + r1(x2) + '" y2="' + r1(y2) + '"' + base + '/>';
   if (it.t === 'arrow') s += '<polygon points="' + headPts(x1, y1, x2, y2, 8 + it.w * 2.2) + '" fill="' + ink + '" stroke="' + ink + '" stroke-width="' + Math.min(it.w, 3) + '" stroke-linejoin="round"/>';
   return s;
 }
+/* ---------- splines (wire control points and free-shape boundaries) ---------- */
+// Centripetal Catmull-Rom through P (array of {x,y}) as cubic Bezier segments. closed wraps around.
+// endA / endB (open case): optional absolute first / last control points (keeps a wire's sticky-side tangent).
+function crSegs(P, closed, endA, endB){
+  var n = P.length, segs = [];
+  if (n < 2) return segs;
+  function dt(a, b){ return Math.max(Math.sqrt(Math.hypot(b.x - a.x, b.y - a.y)), 1e-3); }
+  function tan(i){
+    var a, b = P[i], c;
+    if (closed){ a = P[(i - 1 + n) % n]; c = P[(i + 1) % n]; }
+    else { if (i === 0 || i === n - 1) return null; a = P[i - 1]; c = P[i + 1]; }
+    var d1 = dt(a, b), d2 = dt(b, c);
+    return {x: (b.x - a.x) / d1 - (c.x - a.x) / (d1 + d2) + (c.x - b.x) / d2, y: (b.y - a.y) / d1 - (c.y - a.y) / (d1 + d2) + (c.y - b.y) / d2};
+  }
+  var cnt = closed ? n : n - 1;
+  for (var i = 0; i < cnt; i++){
+    var p0 = P[i], p3 = P[(i + 1) % n], d = dt(p0, p3), m0 = tan(i), m3 = tan((i + 1) % n), c1, c2;
+    c1 = m0 ? {x: p0.x + m0.x * d / 3, y: p0.y + m0.y * d / 3} : (endA && i === 0 ? endA : {x: p0.x + (p3.x - p0.x) / 3, y: p0.y + (p3.y - p0.y) / 3});
+    c2 = m3 ? {x: p3.x - m3.x * d / 3, y: p3.y - m3.y * d / 3} : (endB && i === cnt - 1 ? endB : {x: p3.x - (p3.x - p0.x) / 3, y: p3.y - (p3.y - p0.y) / 3});
+    segs.push({p0: p0, c1: c1, c2: c2, p3: p3});
+  }
+  return segs;
+}
+function sampleSegs(segs, per){
+  var out = [];
+  segs.forEach(function(sg, k){
+    var len = Math.hypot(sg.c1.x - sg.p0.x, sg.c1.y - sg.p0.y) + Math.hypot(sg.c2.x - sg.c1.x, sg.c2.y - sg.c1.y) + Math.hypot(sg.p3.x - sg.c2.x, sg.p3.y - sg.c2.y), m = Math.max(per, Math.min(60, Math.ceil(len / 5)));
+    for (var i = k ? 1 : 0; i <= m; i++){ var q = bez(sg.p0, sg.c1, sg.c2, sg.p3, i / m); out.push([q.x, q.y]); } });
+  return out;
+}
+function segsD(segs, closed){
+  if (!segs.length) return '';
+  var d = 'M' + r1(segs[0].p0.x) + ' ' + r1(segs[0].p0.y);
+  segs.forEach(function(sg){ d += ' C' + r1(sg.c1.x) + ' ' + r1(sg.c1.y) + ' ' + r1(sg.c2.x) + ' ' + r1(sg.c2.y) + ' ' + r1(sg.p3.x) + ' ' + r1(sg.p3.y); });
+  return d + (closed ? ' Z' : '');
+}
+function toXY(pts){ return pts.map(function(q){ return {x: q[0], y: q[1]}; }); }
 function bez(p0, c1, c2, p3, t){
   var u = 1 - t; return {x: u*u*u*p0.x + 3*u*u*t*c1.x + 3*u*t*t*c2.x + t*t*t*p3.x, y: u*u*u*p0.y + 3*u*u*t*c1.y + 3*u*t*t*c2.y + t*t*t*p3.y};
 }
@@ -619,28 +699,69 @@ function placeLab(g, t, lo, w, h){
   }
   return {lab: lab, c: c, t: t};
 }
+// control points of a wire: bp = [[u,v],...] in the endpoint frame (relative to the auto midpoint). Old files had one bend (bu,bv) = one point.
+function linkBP(l){ if (l.bp && l.bp.length) return l.bp; if (l.bu != null || l.bv != null) return [[l.bu || 0, l.bv || 0]]; return []; }
+function migrateLinks(d){
+  (d && d.links || []).forEach(function(l){
+    if (l.bu != null || l.bv != null){ if (!l.bp || !l.bp.length) l.bp = [[l.bu || 0, l.bv || 0]]; delete l.bu; delete l.bv; }
+  });
+}
+function ensureBP(l){ if (!l.bp){ l.bp = linkBP(l).map(function(q){ return [q[0], q[1]]; }); delete l.bu; delete l.bv; } return l.bp; }
+function frameOf(f, w){ var dx = w.x - f.ox, dy = w.y - f.oy; return [r1(dx * f.ux + dy * f.uy), r1(dx * f.vx + dy * f.vy)]; }
+function elbowThrough(g, cps){
+  var n1 = NORM[g.sa] || unit(g.c1.x - g.p1.x, g.c1.y - g.p1.y), n2 = NORM[g.sb] || unit(g.c2.x - g.p2.x, g.c2.y - g.p2.y);
+  var k = 28, a = {x: g.p1.x + n1[0] * k, y: g.p1.y + n1[1] * k}, b = {x: g.p2.x + n2[0] * k, y: g.p2.y + n2[1] * k};
+  var horiz = Math.abs(n1[0]) >= Math.abs(n1[1]), raw = [[g.p1.x, g.p1.y], [a.x, a.y]], cur = a;
+  cps.forEach(function(c){
+    raw.push(horiz ? [c.x, cur.y] : [cur.x, c.y]); raw.push([c.x, c.y]); cur = c;
+  });
+  raw.push(Math.abs(n2[0]) >= Math.abs(n2[1]) ? [cur.x, b.y] : [b.x, cur.y]);
+  raw.push([b.x, b.y], [g.p2.x, g.p2.y]);
+  var pts = [raw[0]]; raw.forEach(function(q){ var p = pts[pts.length - 1]; if (Math.hypot(q[0] - p[0], q[1] - p[1]) > 1) pts.push(q); });
+  g.poly = pts; g.d = 'M' + pts.map(function(q){ return r1(q[0]) + ' ' + r1(q[1]); }).join(' L');
+  g.c1 = a; g.c2 = b;
+}
+function polyThrough(g, cps){
+  var pts = [[g.p1.x, g.p1.y]].concat(cps.map(function(c){ return [c.x, c.y]; }), [[g.p2.x, g.p2.y]]);
+  g.poly = pts; g.d = 'M' + pts.map(function(q){ return r1(q[0]) + ' ' + r1(q[1]); }).join(' L');
+  var u1 = unit(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]), m = pts.length, u2 = unit(pts[m - 1][0] - pts[m - 2][0], pts[m - 1][1] - pts[m - 2][1]);
+  g.c1 = {x: g.p1.x + u1[0] * 12, y: g.p1.y + u1[1] * 12}; g.c2 = {x: g.p2.x - u2[0] * 12, y: g.p2.y - u2[1] * 12};
+}
+function splineThrough(g, cps){
+  var P = [g.p1].concat(cps, [g.p2]);
+  function cap(p, c, q){ var d = Math.hypot(c.x - p.x, c.y - p.y), lim = Math.hypot(q.x - p.x, q.y - p.y) * 0.7; if (d <= lim || !d) return c; return {x: p.x + (c.x - p.x) * lim / d, y: p.y + (c.y - p.y) * lim / d}; }
+  var segs = crSegs(P, false, cap(g.p1, g.c1, P[1]), cap(g.p2, g.c2, P[P.length - 2]));
+  g.poly = sampleSegs(segs, 16); g.d = segsD(segs, false);
+  g.c1 = segs[0].c1; g.c2 = segs[segs.length - 1].c2;
+}
 function finishGeom(g, l){
   g.autoMid = {x: g.mid.x, y: g.mid.y};
   sampleCubic(g);
-  var cs = l.cs || 'curve', fr = chordFrame(g.p1, g.p2), hasB = l.bu != null || l.bv != null;
-  var bpt = hasB ? {x: g.autoMid.x + fr.ux * (l.bu || 0) + fr.vx * (l.bv || 0), y: g.autoMid.y + fr.uy * (l.bu || 0) + fr.vy * (l.bv || 0)} : null;
+  var cs = l.cs || 'curve', fr = chordFrame(g.p1, g.p2), bp = linkBP(l);
+  g.frame = {ox: g.autoMid.x, oy: g.autoMid.y, ux: fr.ux, uy: fr.uy, vx: fr.vx, vy: fr.vy};
+  var cps = bp.map(function(q){ return {x: g.autoMid.x + fr.ux * q[0] + fr.vx * q[1], y: g.autoMid.y + fr.uy * q[0] + fr.vy * q[1]}; });
+  g.cps = cps;
   if (cs === 'straight'){
-    var u = unit(g.p2.x - g.p1.x, g.p2.y - g.p1.y);
-    g.c1 = {x: g.p1.x + u[0] * 12, y: g.p1.y + u[1] * 12}; g.c2 = {x: g.p2.x - u[0] * 12, y: g.p2.y - u[1] * 12};
-    sampleCubic(g);
-  } else if (cs === 'elbow') elbowGeom(g, bpt);
-  else if (bpt){
-    var dx = bpt.x - g.autoMid.x, dy = bpt.y - g.autoMid.y;
-    g.c1 = {x: g.c1.x + dx * 4 / 3, y: g.c1.y + dy * 4 / 3}; g.c2 = {x: g.c2.x + dx * 4 / 3, y: g.c2.y + dy * 4 / 3};
-    sampleCubic(g);
-  }
+    if (cps.length) polyThrough(g, cps);
+    else {
+      var u = unit(g.p2.x - g.p1.x, g.p2.y - g.p1.y);
+      g.c1 = {x: g.p1.x + u[0] * 12, y: g.p1.y + u[1] * 12}; g.c2 = {x: g.p2.x - u[0] * 12, y: g.p2.y - u[1] * 12};
+      sampleCubic(g);
+    }
+  } else if (cs === 'elbow'){ if (cps.length) elbowThrough(g, cps); else elbowGeom(g, null); }
+  else if (cps.length) splineThrough(g, cps);
   g.mid = pointAlongPoly(g.poly, 0.5);
   g.dirTwo = ldir(l) === 'two';
   if (l.label){
     var fs = lfs(l), w = measure(l.label, fs + 'px') + 18, h = fs + 10, pl = placeLab(g, l.lt == null ? 0.5 : +l.lt, +l.lo || 0, w, h);
     g.lab = pl.lab; g.lpt = pl.c;
   }
-  g.handle = {x: g.mid.x, y: g.mid.y};
+  // the + ghosts: the middle of the path between each pair of neighbouring knots (ends, control points)
+  var tk = [0]; cps.forEach(function(c){ tk.push(Math.max(tk[tk.length - 1], closestT(g.poly, c).t)); }); tk.push(1);
+  g.ghosts = []; for (var k = 0; k + 1 < tk.length; k++) g.ghosts.push(pointAlongPoly(g.poly, (tk[k] + tk[k + 1]) / 2));
+  var gb = g.ghosts[0], gd = Infinity;
+  g.ghosts.forEach(function(q){ var d = Math.hypot(q.x - g.mid.x, q.y - g.mid.y); if (d < gd){ gd = d; gb = q; } });
+  g.handle = {x: gb.x, y: gb.y};
 }
 function allGeoms(extra){
   var G = {}, links = extra ? doc.links.concat([extra]) : doc.links, groups = {}, info = {}, pending = [];
@@ -699,9 +820,15 @@ function linkSvg(l, g, selected, mark, hasWire, mode){   // mode: 'wire' = line 
   } else if (hasWire && !selected){
     s += '<circle cx="' + r1(g.mid.x) + '" cy="' + r1(g.mid.y) + '" r="3.5" fill="' + c + '"/>';
   }
-  if (selected && g.handle){
-    var hx = g.handle.x, hy = g.handle.y, hr = 7;
-    s += '<path class="bendh" d="M' + r1(hx) + ' ' + r1(hy - hr) + ' L' + r1(hx + hr) + ' ' + r1(hy) + ' L' + r1(hx) + ' ' + r1(hy + hr) + ' L' + r1(hx - hr) + ' ' + r1(hy) + ' Z" fill="#fff" stroke="' + ACCENT + '" stroke-width="2"/>';
+  if (selected && g.ghosts){
+    var zz = view.z;
+    g.ghosts.forEach(function(q){
+      s += '<circle class="ghostc" cx="' + r1(q.x) + '" cy="' + r1(q.y) + '" r="' + (6 / zz) + '" fill="#fff" fill-opacity=".92" stroke="' + ACCENT + '" stroke-width="' + (1.4 / zz) + '" stroke-dasharray="' + (2 / zz) + ' ' + (2 / zz) + '"/>';
+      s += '<path class="bendh" d="M' + r1(q.x - 3 / zz) + ' ' + r1(q.y) + ' H' + r1(q.x + 3 / zz) + ' M' + r1(q.x) + ' ' + r1(q.y - 3 / zz) + ' V' + r1(q.y + 3 / zz) + '" fill="none" stroke="' + ACCENT + '" stroke-width="' + (1.8 / zz) + '" stroke-linecap="round"/>';
+    });
+    (g.cps || []).forEach(function(q, i){
+      s += '<circle class="cpt" data-i="' + i + '" cx="' + r1(q.x) + '" cy="' + r1(q.y) + '" r="' + (6 / zz) + '" fill="' + ACCENT + '" stroke="#fff" stroke-width="' + (2 / zz) + '"/>';
+    });
   }
   return s;
 }
@@ -749,15 +876,49 @@ function renderLinks(){
   var s = '', wired = {}; linkGeom = allGeoms();
   doc.links.forEach(function(l){ wired[l.from] = 1; wired[l.to] = 1; });
   var pt = pick && pick.target;
+  doc.items.forEach(function(it){ if (isFilled(it)) s += itemSvg(it, 'fill'); });   // region fills sit under the wires and notes, so what is inside stays reachable
   var order = doc.links.filter(function(l){ return !sel.has(l.id); }).concat(doc.links.filter(function(l){ return sel.has(l.id); }));   // selected on top
   [ 'wire', 'pill' ].forEach(function(mode){ order.forEach(function(l){ var g = linkGeom[l.id]; if (g) s += linkSvg(l, g, sel.has(l.id), !sel.has(l.id) && (l.id === tlink || l.id === pt), !!wired[l.id], mode); }); });   // all wires first, then every label above them
   linksSvg.innerHTML = s;
 }
+var HND = {nw: [0, 0], n: [0.5, 0], ne: [1, 0], e: [1, 0.5], se: [1, 1], s: [0.5, 1], sw: [0, 1], w: [0, 0.5]};
+var HCURSOR = {nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize'};
+// the resize handles of the single selected rectangle / ellipse / free shape (8) or text note (4 corners; the edge dots stay wire dots)
+function handleSpots(){
+  var id = single(); if (!id || editingId || (drag && drag.type !== 'rs')) return [];
+  var it = getItem(id), n = !it && getNote(id), box, pad, names;
+  if (resizable(it)){ box = itemBox(it); pad = it.w / 2 + 6 / view.z; names = Object.keys(HND); }
+  else if (n && !n.img && noteEls[id]){ var r = noteRect(n); box = {l: r.x, t: r.y, r: r.x + r.w, b: r.y + r.h}; pad = 6 / view.z; names = ['nw', 'ne', 'se', 'sw']; }
+  else return [];
+  return names.map(function(h){ var f = HND[h]; return {h: h, id: id, x: box.l - pad + (box.r - box.l + 2 * pad) * f[0], y: box.t - pad + (box.b - box.t + 2 * pad) * f[1]}; });
+}
+function guidesSvg(){
+  var s = '';
+  if (drag && drag.type === 'rs' && drag.guides) drag.guides.forEach(function(gd){
+    s += gd.x != null ? '<line class="guide" x1="' + r1(gd.x) + '" y1="' + r1(gd.a) + '" x2="' + r1(gd.x) + '" y2="' + r1(gd.b) + '"' : '<line class="guide" x1="' + r1(gd.a) + '" y1="' + r1(gd.y) + '" x2="' + r1(gd.b) + '" y2="' + r1(gd.y) + '"';
+    s += ' stroke="#e0399a" stroke-width="' + (1.2 / view.z) + '" stroke-dasharray="' + (5 / view.z) + ' ' + (3 / view.z) + '"/>';
+  });
+  return s;
+}
 function renderInk(){
   var s = '';
   doc.items.forEach(function(it){ s += it.hl ? '<g style="mix-blend-mode:multiply">' + itemSvg(it) + '</g>' : itemSvg(it); });
-  doc.items.forEach(function(it){ if (sel.has(it.id)){ var b = itemBBox(it), p = 4 / view.z;
-    s += '<rect x="' + r1(b.x - p) + '" y="' + r1(b.y - p) + '" width="' + r1(b.w + 2 * p) + '" height="' + r1(b.h + 2 * p) + '" fill="rgba(79,107,237,0.04)" stroke="' + ACCENT + '" stroke-width="' + ((kbd && sel.size === 1 ? 2.4 : 1.2) / view.z) + '" stroke-dasharray="' + (5 / view.z) + ' ' + (4 / view.z) + '" rx="' + (4 / view.z) + '"/>'; } });
+  var one = single(), oneIt = one && getItem(one), z = view.z;
+  doc.items.forEach(function(it){ if (sel.has(it.id)){
+    var b = itemBBox(it), p = 4 / z;
+    if (it === oneIt && resizable(it)){ var bb = itemBox(it); b = {x: bb.l, y: bb.t, w: bb.r - bb.l, h: bb.b - bb.t}; p = it.w / 2 + 6 / z; }   // the 8 handles sit on this frame
+    s += '<rect x="' + r1(b.x - p) + '" y="' + r1(b.y - p) + '" width="' + r1(b.w + 2 * p) + '" height="' + r1(b.h + 2 * p) + '" fill="rgba(79,107,237,0.04)" stroke="' + ACCENT + '" stroke-width="' + ((kbd && sel.size === 1 ? 2.4 : 1.2) / z) + '" stroke-dasharray="' + (5 / z) + ' ' + (4 / z) + '" rx="' + (4 / z) + '"/>'; } });
+  if (oneIt && oneIt.t === 'free'){
+    freeGhosts(oneIt).forEach(function(q){
+      s += '<circle class="fghost" cx="' + r1(q.x) + '" cy="' + r1(q.y) + '" r="' + (5.5 / z) + '" fill="#fff" fill-opacity=".92" stroke="' + ACCENT + '" stroke-width="' + (1.3 / z) + '" stroke-dasharray="' + (2 / z) + ' ' + (2 / z) + '"/>';
+      s += '<path d="M' + r1(q.x - 2.8 / z) + ' ' + r1(q.y) + ' H' + r1(q.x + 2.8 / z) + ' M' + r1(q.x) + ' ' + r1(q.y - 2.8 / z) + ' V' + r1(q.y + 2.8 / z) + '" fill="none" stroke="' + ACCENT + '" stroke-width="' + (1.6 / z) + '" stroke-linecap="round"/>';
+    });
+    oneIt.pts.forEach(function(q, i){ s += '<circle class="fpt" data-i="' + i + '" cx="' + r1(q[0]) + '" cy="' + r1(q[1]) + '" r="' + (5.5 / z) + '" fill="' + ACCENT + '" stroke="#fff" stroke-width="' + (2 / z) + '"/>'; });
+  }
+  handleSpots().forEach(function(h){
+    s += '<rect class="rh" data-h="' + h.h + '" x="' + r1(h.x - 4.5 / z) + '" y="' + r1(h.y - 4.5 / z) + '" width="' + r1(9 / z) + '" height="' + r1(9 / z) + '" rx="' + (2 / z) + '" fill="#fff" stroke="' + ACCENT + '" stroke-width="' + (1.8 / z) + '"/>';
+  });
+  s += guidesSvg();
   inkSvg.innerHTML = s;
 }
 function render(){
@@ -776,7 +937,28 @@ function drawTemp(){
     var c1 = n1 ? {x: a.x + n1[0] * k, y: a.y + n1[1] * k} : a, c2 = n2 ? {x: b.x + n2[0] * k, y: b.y + n2[1] * k} : b;
     s = '<path d="M' + r1(a.x) + ' ' + r1(a.y) + ' C' + r1(c1.x) + ' ' + r1(c1.y) + ' ' + r1(c2.x) + ' ' + r1(c2.y) + ' ' + r1(b.x) + ' ' + r1(b.y) + '" fill="none" stroke="' + ACCENT + '" stroke-width="' + (1.8 / view.z) + '" stroke-dasharray="' + (6 / view.z) + ' ' + (4 / view.z) + '"/><circle cx="' + b.x + '" cy="' + b.y + '" r="' + (4 / view.z) + '" fill="' + ACCENT + '"/>';
   }
+  s += freeDraftSvg();
   tempSvg.innerHTML = s;
+}
+// ---- the free-shape tool: click to place points (or drag freehand), Enter / first point closes ----
+var freeDraft = null;   // {pts: [[x,y]...], cur: {x,y}}
+function freeDraftSvg(){
+  var z = view.z, pts = freeDraft ? freeDraft.pts.slice() : [], raw = drag && drag.type === 'free' && drag.raw && drag.moved ? drag.raw : null, s = '';
+  if (!freeDraft && !raw) return '';
+  var all = pts.concat(raw || []);
+  if (freeDraft && freeDraft.cur && !raw && pts.length) all.push([freeDraft.cur.x, freeDraft.cur.y]);
+  if (all.length > 1) s += '<path d="M' + all.map(function(q){ return r1(q[0]) + ' ' + r1(q[1]); }).join(' L') + '" fill="none" stroke="' + ACCENT + '" stroke-width="' + (2 / z) + '" stroke-linecap="round" stroke-linejoin="round"' + (raw ? '' : ' stroke-dasharray="' + (6 / z) + ' ' + (4 / z) + '"') + '/>';
+  var nearFirst = freeDraft && pts.length >= 3 && freeDraft.cur && Math.hypot(freeDraft.cur.x - pts[0][0], freeDraft.cur.y - pts[0][1]) <= 10 / z;
+  pts.forEach(function(q, i){ s += '<circle class="dpt" cx="' + r1(q[0]) + '" cy="' + r1(q[1]) + '" r="' + ((i === 0 ? (nearFirst ? 8 : 6) : 4.5) / z) + '" fill="' + (i === 0 && nearFirst ? '#e08a00' : i === 0 ? '#fff' : ACCENT) + '" stroke="' + (i === 0 && !nearFirst ? ACCENT : '#fff') + '" stroke-width="' + (2 / z) + '"/>'; });
+  return s;
+}
+function finishFree(){
+  var fd = freeDraft; freeDraft = null;
+  if (!fd || fd.pts.length < 3){ if (fd && fd.pts.length) toast('A region needs at least 3 points'); tempSvg.innerHTML = ''; return false; }
+  var it = {id: uid('d'), t: 'free', pts: fd.pts.map(function(q){ return [r1(q[0]), r1(q[1])]; }), smooth: !!fd.smooth, c: color, w: widths.shape};
+  doc.items.push(it); sel.clear(); sel.add(it.id); optHidden = false;
+  commit(); setTool('select'); render(); toast('Region closed: drag a point to reshape it, + adds one, double-click removes one');
+  return true;
 }
 
 /* ---------- history + persistence ---------- */
@@ -815,7 +997,7 @@ function saveNow(){ try { localStorage.setItem(KEY, JSON.stringify({v: 1, doc: d
 function validDoc(d){ return d && Array.isArray(d.notes) && Array.isArray(d.links) && Array.isArray(d.items); }
 function load(){
   try { var o = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (o && validDoc(o.doc)){ doc = o.doc; if (o.view && o.view.z) view = o.view; } if (o) applyPrefs(o.prefs); } catch(e){}
+    if (o && validDoc(o.doc)){ doc = o.doc; migrateLinks(doc); if (o.view && o.view.z) view = o.view; } if (o) applyPrefs(o.prefs); } catch(e){}
   try { var meta = JSON.parse(localStorage.getItem(KEY + '.meta') || 'null');
     if (meta){ if (meta.name) fileName = meta.name; if (meta.dirty) fileDirty = true; }
   } catch(e){}
@@ -928,6 +1110,13 @@ function hitItem(p){
   for (var i = doc.items.length - 1; i >= 0; i--){ var it = doc.items[i]; if (distPoly(p, itemPoly(it)) <= it.w / 2 + tol) return it.id; }
   return null;
 }
+function hoverFeel(p){
+  if (tool === 'free' && freeDraft){ freeDraft.cur = p; drawTemp(); return; }
+  if (tool !== 'select'){ return; }
+  var c = '', ep = hitEditPoint(p), rh = !ep && hitResizeHandle(p);
+  if (ep) c = ep.kind === 'ghost' || ep.kind === 'fghost' ? 'copy' : 'move'; else if (rh) c = HCURSOR[rh.h];
+  if (stage.style.cursor !== c) stage.style.cursor = c;
+}
 function hitLink(p){
   var tol = 6 / view.z;
   for (var i = doc.links.length - 1; i >= 0; i--){ var l = doc.links[i], g = linkGeom[l.id]; if (!g) continue;
@@ -936,12 +1125,126 @@ function hitLink(p){
   return null;
 }
 function nearHandle(g, p){ return g && g.handle && Math.hypot(p.x - g.handle.x, p.y - g.handle.y) <= 12 / view.z; }
-function hitHandle(p){
-  var id = single(); if (id && nearHandle(linkGeom[id], p)) return id;
-  for (var i = doc.links.length - 1; i >= 0; i--){ var lid = doc.links[i].id; if (nearHandle(linkGeom[lid], p)) return lid; }
+function ghostNear(g){ var bi = 0, bd = Infinity; (g.ghosts || []).forEach(function(q, i){ var d = Math.hypot(q.x - g.handle.x, q.y - g.handle.y); if (d < bd){ bd = d; bi = i; } }); return bi; }
+// the editable dots under the pointer: wire control points / + ghosts, free-shape points / + ghosts
+function hitEditPoint(p){
+  var z = view.z, sid = single(), i;
+  var g = sid && linkGeom[sid];
+  if (g && g.cps){
+    for (i = g.cps.length - 1; i >= 0; i--) if (Math.hypot(p.x - g.cps[i].x, p.y - g.cps[i].y) <= 8 / z) return {kind: 'cp', id: sid, i: i};
+    for (i = 0; i < g.ghosts.length; i++) if (Math.hypot(p.x - g.ghosts[i].x, p.y - g.ghosts[i].y) <= 9 / z) return {kind: 'ghost', id: sid, i: i};
+  }
+  var it = sid && getItem(sid);
+  if (it && it.t === 'free'){
+    for (i = it.pts.length - 1; i >= 0; i--) if (Math.hypot(p.x - it.pts[i][0], p.y - it.pts[i][1]) <= 8 / z) return {kind: 'fp', id: sid, i: i};
+    var gh = freeGhosts(it);
+    for (i = 0; i < gh.length; i++) if (Math.hypot(p.x - gh[i].x, p.y - gh[i].y) <= 9 / z) return {kind: 'fghost', id: sid, i: i};
+  }
+  for (var k = doc.links.length - 1; k >= 0; k--){ var lid = doc.links[k].id; if (lid !== sid && nearHandle(linkGeom[lid], p)) return {kind: 'ghost', id: lid, i: ghostNear(linkGeom[lid])}; }
   return null;
 }
-function resetBend(l){ if (!l) return; delete l.bu; delete l.bv; commit(); render(); toast('Bend reset'); }
+function hitResizeHandle(p){
+  var hs = handleSpots(), r = 6 / view.z;
+  for (var i = 0; i < hs.length; i++) if (Math.hypot(p.x - hs[i].x, p.y - hs[i].y) <= r) return hs[i];
+  return null;
+}
+function hitFill(p){
+  for (var i = doc.items.length - 1; i >= 0; i--){ var it = doc.items[i]; if (isFilled(it) && pip(p.x, p.y, itemPoly(it))) return it.id; }
+  return null;
+}
+function beginPointDrag(ep, p, e){
+  if (ep.kind === 'cp' || ep.kind === 'ghost'){
+    var L = getLink(ep.id), g = linkGeom[ep.id];
+    if (!e.shiftKey){ sel.clear(); sel.add(L.id); } else sel.add(L.id);
+    optHidden = false;
+    var base = linkBP(L).map(function(q){ return [q[0], q[1]]; });
+    ensureBP(L);
+    var pos = ep.kind === 'ghost' ? g.ghosts[ep.i] : g.cps[ep.i];
+    if (ep.kind === 'ghost') L.bp.splice(ep.i, 0, frameOf(g.frame, pos));
+    drag = {type: 'cp', id: L.id, i: ep.i, start: p, sx: e.clientX, sy: e.clientY, pos0: {x: pos.x, y: pos.y}, base: base, ghost: ep.kind === 'ghost', frame: g.frame};
+  } else {
+    var it = getItem(ep.id), base2 = it.pts.map(function(q){ return [q[0], q[1]]; }), gp;
+    if (ep.kind === 'fghost'){ gp = freeGhosts(it)[ep.i]; it.pts.splice(ep.i + 1, 0, [r1(gp.x), r1(gp.y)]); }
+    var ix = ep.kind === 'fghost' ? ep.i + 1 : ep.i;
+    drag = {type: 'fp', id: it.id, i: ix, start: p, sx: e.clientX, sy: e.clientY, pos0: [it.pts[ix][0], it.pts[ix][1]], base: base2, ghost: ep.kind === 'fghost'};
+  }
+}
+function removeEditPoint(ep){
+  if (ep.kind === 'cp'){
+    var L = getLink(ep.id); if (!L) return;
+    ensureBP(L); L.bp.splice(ep.i, 1); if (!L.bp.length) delete L.bp;
+    sel.clear(); sel.add(L.id); commit(); render(); toast('Point removed');
+  } else if (ep.kind === 'fp'){
+    var it = getItem(ep.id); if (!it) return;
+    if (it.pts.length <= 3){ toast('A region needs at least 3 points'); return; }
+    it.pts.splice(ep.i, 1); commit(); render(); toast('Point removed');
+  }
+}
+// ---- resizing with the 8 handles: Shift keeps the aspect, Alt grows from the centre, edges snap to the dot grid and to other shapes ----
+function gridStep(){ var g = 24 * view.z, k = 24; while (g < 12){ g *= 5; k *= 5; } return k; }
+function snapCandidates(skip){
+  var xs = [], ys = [];
+  function add(b, ref){ [b.l, (b.l + b.r) / 2, b.r].forEach(function(v){ xs.push({v: v, a: b.t, b: b.b}); }); [b.t, (b.t + b.b) / 2, b.b].forEach(function(v){ ys.push({v: v, a: b.l, b: b.r}); }); }
+  doc.notes.forEach(function(n){ if (n.id === skip) return; var r = noteRect(n); add({l: r.x, t: r.y, r: r.x + r.w, b: r.y + r.h}); });
+  doc.items.forEach(function(it){ if (it.id === skip || it.t === 'pen') return; add(itemBox(it)); });
+  return {xs: xs, ys: ys};
+}
+function computeResize(d, p, e){
+  var ob = d.box0, f = HND[d.h], z = view.z, tol = 6 / z, free = !(e.ctrlKey || e.metaKey);
+  var dx = p.x - d.start.x, dy = p.y - d.start.y, l = ob.l, t = ob.t, r = ob.r, b = ob.b, cx = (ob.l + ob.r) / 2, cy = (ob.t + ob.b) / 2;
+  var gx = null, gy = null, step = gridStep();
+  function snapV(v, list){
+    if (!free) return {v: v};
+    var best = null, bd = tol; list.forEach(function(c){ var dd = Math.abs(c.v - v); if (dd < bd){ bd = dd; best = c; } });
+    if (best) return {v: best.v, hit: best};
+    var q = Math.round(v / step) * step; return Math.abs(q - v) <= tol ? {v: q} : {v: v};
+  }
+  if (f[0] === 0){ var sl = snapV(ob.l + dx, d.cand.xs); l = sl.v; } else if (f[0] === 1){ var sr = snapV(ob.r + dx, d.cand.xs); r = sr.v; }
+  if (f[1] === 0){ var st = snapV(ob.t + dy, d.cand.ys); t = st.v; } else if (f[1] === 1){ var sb = snapV(ob.b + dy, d.cand.ys); b = sb.v; }
+  if (e.altKey){   // grow from the centre: the opposite edge mirrors
+    if (f[0] === 0) r = 2 * cx - l; else if (f[0] === 1) l = 2 * cx - r;
+    if (f[1] === 0) b = 2 * cy - t; else if (f[1] === 1) t = 2 * cy - b;
+  }
+  var ow = ob.r - ob.l, oh = ob.b - ob.t, w = r - l, h = b - t;
+  if (e.shiftKey && ow > 0 && oh > 0){
+    var sx = Math.abs(w) / ow, sy = Math.abs(h) / oh, sc = f[0] !== 0.5 && f[1] !== 0.5 ? Math.max(sx, sy) : (f[0] !== 0.5 ? sx : sy);
+    var nw = ow * sc, nh = oh * sc;
+    if (e.altKey){ l = cx - nw / 2; r = cx + nw / 2; t = cy - nh / 2; b = cy + nh / 2; }
+    else {
+      if (f[0] === 0) l = ob.r - nw; else if (f[0] === 1) r = ob.l + nw; else { l = cx - nw / 2; r = cx + nw / 2; }
+      if (f[1] === 0) t = ob.b - nh; else if (f[1] === 1) b = ob.t + nh; else { t = cy - nh / 2; b = cy + nh / 2; }
+    }
+  }
+  var minW = d.minW, minH = d.minH;
+  if (r - l < minW){ if (f[0] === 0 && !e.altKey) l = r - minW; else if (f[0] === 1 && !e.altKey) r = l + minW; else { l = cx - minW / 2; r = cx + minW / 2; } }
+  if (b - t < minH){ if (f[1] === 0 && !e.altKey) t = b - minH; else if (f[1] === 1 && !e.altKey) b = t + minH; else { t = cy - minH / 2; b = cy + minH / 2; } }
+  var nb = {l: l, t: t, r: r, b: b}, guides = [];
+  if (free) [[l, d.cand.xs], [(l + r) / 2, d.cand.xs], [r, d.cand.xs]].forEach(function(q){ d.cand.xs.forEach(function(c){ if (Math.abs(c.v - q[0]) < 0.51 / z) guides.push({x: c.v, a: Math.min(t, c.a), b: Math.max(b, c.b)}); }); });
+  if (free) [t, (t + b) / 2, b].forEach(function(v){ d.cand.ys.forEach(function(c){ if (Math.abs(c.v - v) < 0.51 / z) guides.push({y: c.v, a: Math.min(l, c.a), b: Math.max(r, c.b)}); }); });
+  return {box: nb, guides: guides};
+}
+function setItemBox(it, nb, d){
+  if (it.t === 'free'){
+    var ob = d.box0, o = d.pts0;
+    function map(from, to){ var sx = from.r > from.l ? (to.r - to.l) / (from.r - from.l) : 1, sy = from.b > from.t ? (to.b - to.t) / (from.b - from.t) : 1;
+      return function(q){ return [to.l + (q[0] - from.l) * sx, to.t + (q[1] - from.t) * sy]; }; }
+    it.pts = o.map(map(ob, nb));
+    for (var k = 0; k < 2; k++){   // the spline is not exactly affine under uneven scaling: correct the box once or twice
+      var bb = polyBBox(freePoly(it)), cur = {l: bb.x, t: bb.y, r: bb.x + bb.w, b: bb.y + bb.h};
+      if (Math.abs(cur.l - nb.l) + Math.abs(cur.r - nb.r) + Math.abs(cur.t - nb.t) + Math.abs(cur.b - nb.b) < 0.05) break;
+      it.pts = it.pts.map(map(cur, nb));
+    }
+    it.pts = it.pts.map(function(q){ return [r1(q[0]), r1(q[1])]; });
+  } else { it.x1 = r1(nb.l); it.y1 = r1(nb.t); it.x2 = r1(nb.r); it.y2 = r1(nb.b); }
+}
+function beginResize(h, p){
+  var it = getItem(h.id), n = !it && getNote(h.id), box0;
+  if (it) box0 = itemBox(it); else { var r = noteRect(n); box0 = {l: r.x, t: r.y, r: r.x + r.w, b: r.y + r.h}; }
+  sel.clear(); sel.add(h.id); optHidden = false;
+  drag = {type: 'rs', id: h.id, h: h.h, start: p, box0: box0, pts0: it && it.t === 'free' ? it.pts.map(function(q){ return [q[0], q[1]]; }) : null,
+    cand: snapCandidates(h.id), minW: n ? 60 : 4, minH: n ? 30 : 4, guides: [], moved: false};
+}
+function resetBend(l){ if (!l) return; delete l.bp; delete l.bu; delete l.bv; commit(); render(); toast('Bend reset'); }
 function resetLabelPos(l){ if (!l) return; delete l.lt; delete l.lo; commit(); render(); toast('Label back to the middle'); }
 function cycleCurve(){
   var ls = selLinks(); if (!ls.length) return;
@@ -955,7 +1258,8 @@ function setTool(t){
   tool = t;
   document.querySelectorAll('#toolbar [data-tool]').forEach(function(b){ b.classList.toggle('on', b.dataset.tool === t); });
   stage.classList.toggle('sel-tool', t === 'select');
-  stage.classList.toggle('draw', t === 'pen' || t === 'highlighter' || t === 'lasso' || !!SHAPES[t]);
+  stage.classList.toggle('draw', t === 'pen' || t === 'highlighter' || t === 'lasso' || t === 'free' || !!SHAPES[t]);
+  if (t !== 'free' && freeDraft){ freeDraft = null; tempSvg.innerHTML = ''; }
   $('eraserRing').style.display = 'none'; if (t === 'eraser') setTimeout(function(){ if (tool === 'eraser') placeRing(); }, 0);
   stage.classList.toggle('erase', t === 'eraser');
   stage.classList.toggle('pan', t === 'hand' || spaceDown);
@@ -1032,6 +1336,12 @@ stage.addEventListener('pointerdown', function(e){
     if (!e.shiftKey) sel.clear(); render(); drawTemp(); return;
   }
   if (tool === 'eraser'){ drag = {type: 'erase', removed: 0}; eraseAt(p); return; }
+  if (tool === 'free'){
+    if (freeDraft && freeDraft.pts.length >= 3 && Math.hypot(p.x - freeDraft.pts[0][0], p.y - freeDraft.pts[0][1]) <= 10 / view.z){ finishFree(); return; }
+    drag = {type: 'free', start: p, sx: e.clientX, sy: e.clientY, raw: [[p.x, p.y]], moved: false, fresh: !freeDraft || !freeDraft.pts.length};
+    if (!freeDraft) freeDraft = {pts: [], cur: p};
+    return;
+  }
   if (SHAPES[tool]){ drag = {type: 'shape', it: {id: uid('d'), t: tool, x1: p.x, y1: p.y, x2: p.x, y2: p.y, c: color, w: widths[GROUP[tool]]}}; return; }
   var noteEl = t.closest ? t.closest('.note') : null;
   if (noteEl && t.classList.contains('handle')){
@@ -1046,13 +1356,10 @@ stage.addEventListener('pointerdown', function(e){
     var L0 = getLink(hitLk0);
     drag = {type: 'labmove', id: hitLk0, start: p, lt0: L0.lt, lo0: L0.lo}; render(); return;
   }
-  var hid = hitHandle(p);
-  if (hid){
-    if (!e.shiftKey){ sel.clear(); sel.add(hid); } else sel.add(hid);
-    optHidden = false;
-    var Lb0 = getLink(hid);
-    drag = {type: 'bend', id: hid, start: p, bu0: Lb0 && Lb0.bu, bv0: Lb0 && Lb0.bv}; render(); return;
-  }
+  var ep = hitEditPoint(p);
+  if (ep){ beginPointDrag(ep, p, e); render(); return; }
+  var rh = hitResizeHandle(p);
+  if (rh){ beginResize(rh, p); render(); return; }
   if (slk && gl && !noteEl && Math.hypot(p.x - gl.mid.x, p.y - gl.mid.y) <= 9 / view.z){   // drag out of the middle of a selected connection
     drag = {type: 'link', from: sl1, fromSide: 'auto', start: {x: gl.mid.x, y: gl.mid.y}, cur: p}; drawTemp(); return;
   }
@@ -1063,7 +1370,7 @@ stage.addEventListener('pointerdown', function(e){
   }
   if (t.classList.contains('lockbtn') || (t.closest && t.closest('.lockbtn'))){ toggleLock(noteEl.dataset.id); return; }
   var isImg = noteEl && noteEl.classList.contains('img');
-  var hit = hitItem(p) || (noteEl && !isImg ? noteEl.dataset.id : null) || hitLink(p) || (noteEl ? noteEl.dataset.id : null);
+  var hit = hitItem(p) || (noteEl && !isImg ? noteEl.dataset.id : null) || hitLink(p) || (noteEl ? noteEl.dataset.id : null) || hitFill(p);
   if (hit){
     if (e.shiftKey){ if (sel.has(hit)) sel.delete(hit); else sel.add(hit); }
     else if (!sel.has(hit)){ sel.clear(); sel.add(hit); }
@@ -1078,7 +1385,7 @@ stage.addEventListener('pointerdown', function(e){
 window.addEventListener('pointermove', function(e){
   lastMouse = {x: e.clientX, y: e.clientY};
   if (tool === 'eraser') placeRing();
-  if (!drag) return;
+  if (!drag){ hoverFeel(toWorld(e.clientX, e.clientY)); return; }
   var p = toWorld(e.clientX, e.clientY), d = drag;
   if (d.type === 'pan'){ view.x = d.vx + e.clientX - d.sx; view.y = d.vy + e.clientY - d.sy; applyView(); return; }
   if (d.type === 'pen'){
@@ -1129,20 +1436,37 @@ window.addEventListener('pointermove', function(e){
       var o = d.orig[id], n = getNote(id);
       if (n){ if (n.locked) return; n.x = Math.round(o.x + mx); n.y = Math.round(o.y + my); return; }
       var it = getItem(id); if (!it) return;
-      if (it.t === 'pen') it.pts = o.pts.map(function(q){ return [q[0] + mx, q[1] + my]; });
+      if (hasPts(it)) it.pts = o.pts.map(function(q){ return [q[0] + mx, q[1] + my]; });
       else { it.x1 = o.x1 + mx; it.y1 = o.y1 + my; it.x2 = o.x2 + mx; it.y2 = o.y2 + my; }
     });
     render(); return;
   }
-  if (d.type === 'bend'){
-    var L = getLink(d.id); if (!L) return;
-    var saved = {bu: L.bu, bv: L.bv}; delete L.bu; delete L.bv;
-    var auto = allGeoms()[d.id]; L.bu = saved.bu; L.bv = saved.bv;
-    if (!auto) return;
-    var want = {x: p.x - (auto.handle.x - auto.mid.x), y: p.y - (auto.handle.y - auto.mid.y)};
-    var fr = chordFrame(auto.p1, auto.p2), dx = want.x - auto.autoMid.x, dy = want.y - auto.autoMid.y;
-    L.bu = r1(dx * fr.ux + dy * fr.uy); L.bv = r1(dx * fr.vx + dy * fr.vy);
-    d.moved = true; render(); return;
+  if (d.type === 'cp'){
+    var L = getLink(d.id); if (!L || !L.bp) return;
+    if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 3) d.moved = true;
+    if (d.moved){ L.bp[d.i] = frameOf(d.frame, {x: d.pos0.x + p.x - d.start.x, y: d.pos0.y + p.y - d.start.y}); render(); }
+    return;
+  }
+  if (d.type === 'fp'){
+    var Fi = getItem(d.id); if (!Fi) return;
+    if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 3) d.moved = true;
+    if (d.moved){ Fi.pts[d.i] = [r1(d.pos0[0] + p.x - d.start.x), r1(d.pos0[1] + p.y - d.start.y)]; render(); }
+    return;
+  }
+  if (d.type === 'rs'){
+    var res = computeResize(d, p, e), Ri = getItem(d.id);
+    d.moved = d.moved || Math.hypot(p.x - d.start.x, p.y - d.start.y) * view.z > 2;
+    if (!d.moved) return;
+    d.guides = res.guides;
+    if (Ri) setItemBox(Ri, res.box, d);
+    else { var Rn = getNote(d.id); if (Rn){ Rn.x = Math.round(res.box.l); Rn.y = Math.round(res.box.t); Rn.w = Math.round(res.box.r - res.box.l); Rn.h = Math.round(res.box.b - res.box.t); } }
+    render(); return;
+  }
+  if (d.type === 'free'){
+    d.raw.push([p.x, p.y]);
+    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6) d.moved = true;
+    if (d.moved) drawTemp();
+    return;
   }
   if (d.type === 'labmove'){
     var L2 = getLink(d.id), g2 = L2 && linkGeom[d.id]; if (!L2 || !g2) return;
@@ -1197,17 +1521,36 @@ window.addEventListener('pointerup', function(e){
       tempSvg.innerHTML = ''; render(); startEdit(n.id, true); return;
     }
   } else if (d.type === 'resize'){ commit(); }
-  else if (d.type === 'bend'){
-    var Lb = getLink(d.id), overB = document.elementFromPoint(e.clientX, e.clientY), neB = overB && overB.closest && overB.closest('.note');
-    if (Lb && neB && neB.dataset.id !== d.id){
-      var held = {bu: Lb.bu, bv: Lb.bv}; delete Lb.bu; delete Lb.bv;
-      var autoB = allGeoms()[d.id]; Lb.bu = held.bu; Lb.bv = held.bv;
-      var farB = autoB && closestT(autoB.poly, p).d > 16 / view.z;
-      if (farB){
-        if (d.bu0 == null){ delete Lb.bu; delete Lb.bv; } else { Lb.bu = d.bu0; Lb.bv = d.bv0; }
-        if (addLink(d.id, neB.dataset.id, 'auto', 'auto')) commit(); else render();
-      } else if (d.moved) commit();
-    } else if (d.moved) commit();
+  else if (d.type === 'cp'){
+    var Lc = getLink(d.id);
+    function putBase(){ if (d.base.length) Lc.bp = d.base.map(function(q){ return [q[0], q[1]]; }); else delete Lc.bp; }
+    if (Lc && d.ghost && d.moved){
+      var overC = document.elementFromPoint(e.clientX, e.clientY), neC = overC && overC.closest && overC.closest('.note');
+      if (neC && neC.dataset.id !== d.id){
+        var held = Lc.bp.map(function(q){ return [q[0], q[1]]; }); putBase();
+        var autoC = allGeoms()[d.id], farC = autoC && closestT(autoC.poly, p).d > 16 / view.z;
+        if (farC){ if (addLink(d.id, neC.dataset.id, 'auto', 'auto')) commit(); else render(); d = null; }
+        else Lc.bp = held;
+      }
+    }
+    if (d){
+      if (Lc && !d.moved){ if (d.ghost) putBase(); }
+      else if (d.moved) commit();
+    }
+  }
+  else if (d.type === 'fp'){
+    var Fi2 = getItem(d.id);
+    if (Fi2 && !d.moved && d.ghost) Fi2.pts = d.base;
+    else if (d.moved) commit();
+  }
+  else if (d.type === 'rs'){ if (d.moved) commit(); }
+  else if (d.type === 'free'){
+    if (d.moved && d.raw.length > 2){
+      var pts = simplify(d.raw, 3.5 / view.z).map(function(q){ return [r1(q[0]), r1(q[1])]; });
+      if (pts.length > 1 && Math.hypot(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]) * view.z < 14) pts.pop();
+      if (d.fresh){ freeDraft.pts = pts; freeDraft.smooth = true; if (pts.length >= 3) finishFree(); else { freeDraft = null; tempSvg.innerHTML = ''; toast('Drag a bigger loop, or click points and press Enter'); } }
+      else { freeDraft.pts = freeDraft.pts.concat(pts); }
+    } else if (freeDraft){ freeDraft.pts.push([r1(p.x), r1(p.y)]); freeDraft.cur = p; }
   }
   else if (d.type === 'labmove'){
     var Lm = getLink(d.id), over2 = document.elementFromPoint(e.clientX, e.clientY), ne2 = over2 && over2.closest && over2.closest('.note');
@@ -1220,6 +1563,7 @@ window.addEventListener('pointerup', function(e){
   else if (d.type === 'move'){ if (d.moved) commit(); }
   else if (d.type === 'box'){ marquee.style.display = 'none'; }
   tempSvg.innerHTML = ''; render();
+  if (freeDraft) drawTemp();
 });
 function placeRing(){
   var rg = $('eraserRing'), rr = eraserR() * view.z * 2; rg.style.display = 'block'; rg.style.width = rg.style.height = rr + 'px';
@@ -1485,8 +1829,9 @@ stage.addEventListener('dblclick', function(e){
   if (ne){ if (!t.classList.contains('handle') && !t.classList.contains('resize')) startEdit(ne.dataset.id); return; }
   var lk = hitLink(p), gk = lk && linkGeom[lk];
   if (lk && gk && gk.lab && inside({x: p.x, y: p.y, w: 0, h: 0}, gk.lab)){ editLabel(lk); return; }
-  var hid2 = hitHandle(p), Lh = hid2 && getLink(hid2);
-  if (Lh && (Lh.bu != null || Lh.bv != null)){ sel.clear(); sel.add(hid2); resetBend(Lh); return; }
+  var ep2 = hitEditPoint(p);
+  if (ep2 && (ep2.kind === 'cp' || ep2.kind === 'fp')){ removeEditPoint(ep2); return; }
+  var hid2 = ep2 && ep2.kind === 'ghost' ? ep2.id : null;
   if (lk || hid2){ editLabel(lk || hid2); return; }
   if (hitItem(p)) return;
   var imH = imageAt(p); if (imH){ noteOnImage(imH, {x: p.x - 12, y: p.y - 18}); return; }
@@ -1605,7 +1950,7 @@ function pasteInternal(){
   sel.clear();
   clip.notes.forEach(function(n){ var c = JSON.parse(JSON.stringify(n)); c.id = uid('n'); map[n.id] = c.id; c.x += ox; c.y += oy; doc.notes.push(c); sel.add(c.id); });
   clip.items.forEach(function(it){ var c = JSON.parse(JSON.stringify(it)); c.id = uid('d');
-    if (c.t === 'pen') c.pts = c.pts.map(function(q){ return [q[0] + ox, q[1] + oy]; }); else { c.x1 += ox; c.y1 += oy; c.x2 += ox; c.y2 += oy; }
+    if (hasPts(c)) c.pts = c.pts.map(function(q){ return [q[0] + ox, q[1] + oy]; }); else { c.x1 += ox; c.y1 += oy; c.x2 += ox; c.y2 += oy; }
     doc.items.push(c); sel.add(c.id); });
   clip.links.forEach(function(l){ map[l.id] = uid('l'); });
   clip.links.forEach(function(l){ var c = JSON.parse(JSON.stringify(l)); c.id = map[l.id]; c.from = map[l.from]; c.to = map[l.to]; doc.links.push(c); });
@@ -1797,10 +2142,11 @@ function navigate(k){
 }
 function moveSel(dx, dy){
   withRiders(sel).forEach(function(id){ var n = getNote(id); if (n){ if (n.locked) return; n.x += dx; n.y += dy; } var it = getItem(id);
-    if (it){ if (it.t === 'pen') it.pts = it.pts.map(function(q){ return [q[0] + dx, q[1] + dy]; }); else { it.x1 += dx; it.x2 += dx; it.y1 += dy; it.y2 += dy; } } });
+    if (it){ if (hasPts(it)) it.pts = it.pts.map(function(q){ return [q[0] + dx, q[1] + dy]; }); else { it.x1 += dx; it.x2 += dx; it.y1 += dy; it.y2 += dy; } } });
 }
 function sizeObj(id, dx, dy){
   var it = getItem(id), n = getNote(id);
+  if (it && it.t === 'free'){ var fb = itemBox(it), fd = {box0: fb, pts0: it.pts.map(function(q){ return [q[0], q[1]]; })}; setItemBox(it, {l: fb.l, t: fb.t, r: Math.max(fb.l + 8, fb.r + dx), b: Math.max(fb.t + 8, fb.b + dy)}, fd); return true; }
   if (it && it.t !== 'pen'){ it.x2 += dx; it.y2 += dy; return true; }
   if (n){ var r = noteRect(n); n.w = Math.max(60, Math.round((n.w || r.w) + dx)); if (!n.img) n.h = Math.max(30, Math.round((n.h || r.h) + dy)); return true; }
   return false;
@@ -1953,7 +2299,7 @@ function openFile(f, handle){
     var text = String(rd.result), o = null;
     try { o = JSON.parse(text); } catch(e){}
     var d = o && (o.doc || o);
-    if (validDoc(d)){ if (editingId) finishEdit(); doc = d; if (o.prefs) applyPrefs(o.prefs); sel.clear(); commit(); render(); fit(); toast('Opened ' + f.name);
+    if (validDoc(d)){ if (editingId) finishEdit(); doc = d; migrateLinks(doc); if (o.prefs) applyPrefs(o.prefs); sel.clear(); commit(); render(); fit(); toast('Opened ' + f.name);
       fileHandle = handle || null; fileName = displayName(f.name || (handle && handle.name) || 'Untitled'); markClean(); rememberRecent(fileName, fileHandle); hideRestore(); }
     else if (importTree(text)) toast('Imported tree from ' + f.name);
     else toast('Could not read ' + f.name);
@@ -2059,7 +2405,7 @@ function loadSessionIdb(){
   }).then(function(o){
     if (!o || !validDoc(o.doc)) return;
     if (doc.notes.length || doc.links.length || doc.items.length) return;
-    doc = o.doc; if (o.view && o.view.z) view = o.view; if (o.prefs) applyPrefs(o.prefs);
+    doc = o.doc; migrateLinks(doc); if (o.view && o.view.z) view = o.view; if (o.prefs) applyPrefs(o.prefs);
     if (o.name) fileName = o.name;
     fileDirty = !!o.dirty;
     if (!fileDirty) markClean();
@@ -2147,7 +2493,7 @@ function buildSVG(onlySel){
   var ordered = doc.notes.filter(function(n){ return n.img; }), linksDone = false;
   ordered = ordered.concat(['LINKS'], doc.notes.filter(function(n){ return !n.img; }));
   ordered.forEach(function(n){
-    if (n === 'LINKS'){ var G = allGeoms(), wd = {}; doc.links.forEach(function(l){ wd[l.from] = 1; wd[l.to] = 1; }); ['wire', 'pill'].forEach(function(mode){ doc.links.forEach(function(l){ if (G[l.id]) out.push(want(l.id) ? linkSvg(l, G[l.id], false, false, !!wd[l.id], mode) : ''); }); }); return; }
+    if (n === 'LINKS'){ doc.items.forEach(function(it){ if (want(it.id) && isFilled(it)) out.push(itemSvg(it, 'fill')); }); var G = allGeoms(), wd = {}; doc.links.forEach(function(l){ wd[l.from] = 1; wd[l.to] = 1; }); ['wire', 'pill'].forEach(function(mode){ doc.links.forEach(function(l){ if (G[l.id]) out.push(want(l.id) ? linkSvg(l, G[l.id], false, false, !!wd[l.id], mode) : ''); }); }); return; }
     if (!want(n.id)) return;
     var r = noteRect(n), pal = PALETTE[n.c] || PALETTE[0];
     if (!n.locked) out.push('<rect x="' + (n.x + 0.5) + '" y="' + (n.y + 0.5) + '" width="' + (r.w - 1) + '" height="' + (r.h - 1) + '" rx="8" fill="' + pal.tint + '" stroke="' + pal.edge + '"/>');
@@ -2253,7 +2599,7 @@ function applyChoice(i, j){
   if (a.apply) a.apply(a.choices[j].val);
 }
 function refreshLinkBar(){
-  var bar = $('linkbar'), hide = !(sel.size || lassoPoly) || labelFor || editingId || optHidden || (drag && (drag.type === 'move' || drag.type === 'box' || drag.type === 'link' || drag.type === 'bend' || drag.type === 'labmove' || drag.type === 'pen' || drag.type === 'shape' || drag.type === 'lasso'));
+  var bar = $('linkbar'), hide = !(sel.size || lassoPoly) || labelFor || editingId || optHidden || (drag && (drag.type === 'move' || drag.type === 'box' || drag.type === 'link' || drag.type === 'cp' || drag.type === 'fp' || drag.type === 'rs' || drag.type === 'free' || drag.type === 'labmove' || drag.type === 'pen' || drag.type === 'shape' || drag.type === 'lasso'));
   if (hide){ bar.style.display = 'none'; bar.innerHTML = ''; closeCol(); optActs = []; return; }
   optActs = optionActs();
   if (!optActs.length){ bar.style.display = 'none'; bar.innerHTML = ''; closeCol(); return; }
@@ -2371,7 +2717,7 @@ function optionActs(){
     acts.push({id: 'lb-curve', name: 'Style: ' + ({curve: 'curved', straight: 'straight', elbow: 'elbow'}[cs]), key: 'U', cur: cs, icon: curveIcon(cs),
       choices: [{id: 'lb-curve-curve', name: 'Curved', val: 'curve', icon: curveIcon('curve')}, {id: 'lb-curve-straight', name: 'Straight', val: 'straight', icon: curveIcon('straight')}, {id: 'lb-curve-elbow', name: 'Elbow', val: 'elbow', icon: curveIcon('elbow')}],
       apply: function(v){ selLinks().forEach(function(x){ x.cs = v; }); commit(); render(); }});
-    if (l.bu != null || l.bv != null) acts.push({id: 'lb-unbend', name: 'Reset bend', key: 'dbl-click', icon: ico('<path d="M3 15C7 15 7 5 11 5s4 10 8 10"/><path d="M14 4l3 3M17 4l-3 3"/>'), run: function(){ resetBend(l); }});
+    if (linkBP(l).length) acts.push({id: 'lb-unbend', name: 'Reset bend', key: 'dbl-click', icon: ico('<path d="M3 15C7 15 7 5 11 5s4 10 8 10"/><path d="M14 4l3 3M17 4l-3 3"/>'), run: function(){ resetBend(l); }});
     var sides = ['auto','top','right','bottom','left'];
     acts.push({id: 'lb-from', name: 'Start side: ' + sideOf(l.fromSide), key: ',', cur: fs, icon: sideIcon(fs),
       choices: sides.map(function(v){ return {id: 'lb-from-' + v, name: 'Start: ' + v, val: v, icon: sideIcon(v)}; }),
@@ -2401,6 +2747,29 @@ function optionActs(){
   if (it && !many){
     acts.push(colorAct(it.c != null ? it.c : 0));
     acts.push(widthAct('op-w', it.w || 2));
+    if (it.t !== 'pen'){
+      var idh = idash(it);
+      acts.push({id: 'op-dash', name: {solid: 'Solid outline', dash: 'Dashed outline', dot: 'Dotted outline'}[idh], key: 'D', cur: idh, icon: lineSample(idh, 2),
+        choices: [{id: 'oc-dash-solid', name: 'Solid', val: 'solid', icon: lineSample('solid', 2)}, {id: 'oc-dash-dash', name: 'Dashed', val: 'dash', icon: lineSample('dash', 2)}, {id: 'oc-dash-dot', name: 'Dotted', val: 'dot', icon: lineSample('dot', 2)}],
+        apply: function(v){ setItemsProp('dash', v === 'solid' ? null : v); toast({solid: 'Solid outline', dash: 'Dashed outline', dot: 'Dotted outline'}[v]); }});
+    }
+    if (resizable(it)){
+      var fcur = it.fill == null ? 'none' : it.fill;
+      acts.push({id: 'op-fill', name: it.fill == null ? 'No fill' : 'Fill: colour ' + (it.fill + 1), key: 'Shift+F', cur: fcur,
+        icon: '<svg width="18" height="18" viewBox="0 0 18 18"><rect x="2" y="2" width="14" height="14" rx="4" fill="' + (it.fill == null ? 'none' : it.fill ? PALETTE[it.fill].ink : '#2b2f36') + '" fill-opacity="' + (it.fill == null ? 0 : 0.45) + '" stroke="currentColor" stroke-width="1.5"' + (it.fill == null ? ' stroke-dasharray="2 2"' : '') + '/></svg>',
+        choices: [{id: 'oc-fill-none', name: 'No fill', val: 'none', icon: '<svg width="18" height="18" viewBox="0 0 18 18"><rect x="2" y="2" width="14" height="14" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 2"/></svg>'}].concat(PALETTE.map(function(pp, k){
+          return {id: 'oc-fill-' + k, name: 'Fill colour ' + (k + 1), val: k, icon: '<svg width="18" height="18" viewBox="0 0 18 18"><rect x="2" y="2" width="14" height="14" rx="4" fill="' + (k ? pp.ink : '#2b2f36') + '" fill-opacity=".45" stroke="' + (k ? pp.ink : '#2b2f36') + '" stroke-width="1.5"/></svg>'}; })),
+        apply: function(v){ setItemsProp('fill', v === 'none' ? null : +v); toast(v === 'none' ? 'No fill' : 'Filled'); }});
+    }
+    if (it.t === 'free'){
+      var smc = it.smooth ? 'smooth' : 'sharp';
+      acts.push({id: 'op-smooth', name: 'Boundary: ' + smc, key: 'U', cur: smc,
+        icon: ico(it.smooth ? '<path d="M3 14C4 6 9 5 10 10s5 5 7-3"/>' : '<path d="M3 14L7 5l5 8 5-7"/>'),
+        choices: [{id: 'oc-smooth-smooth', name: 'Smooth boundary', val: 'smooth', icon: ico('<path d="M3 14C4 6 9 5 10 10s5 5 7-3"/>')}, {id: 'oc-smooth-sharp', name: 'Sharp corners', val: 'sharp', icon: ico('<path d="M3 14L7 5l5 8 5-7"/>')}],
+        apply: function(v){ setItemsProp('smooth', v === 'smooth'); toast(v === 'smooth' ? 'Smooth boundary' : 'Sharp corners'); }});
+    } else if (it.t === 'rect' || it.t === 'ellipse'){
+      acts.push({id: 'op-points', name: 'Edit points', key: 'Shift+E', icon: ico('<path d="M4 14C4 6 9 5 10 10s5 5 6-3"/><circle cx="4" cy="14" r="1.6" fill="currentColor"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/><circle cx="16" cy="7" r="1.6" fill="currentColor"/>'), run: function(){ toFree(it); }});
+    }
     acts.push({id: 'op-del', name: 'Delete', key: 'Del', icon: ico('<path d="M5 7h10M8 7V5h4v2M7 7l1 9h4l1-9"/>'), run: deleteSel});
     return withRangeActs(acts);
   }
@@ -2410,6 +2779,22 @@ function optionActs(){
   if (hasText) acts.push({id: 'op-font', name: 'Font size', key: 'Ctrl+]', icon: '<span style="font:700 13px system-ui,sans-serif">Aa</span>', run: function(){ stepFont(1); }});
   acts.push({id: 'op-del', name: 'Delete ' + sel.size + ' items', key: 'Del', icon: ico('<path d="M5 7h10M8 7V5h4v2M7 7l1 9h4l1-9"/>'), run: deleteSel});
   return withRangeActs(acts);
+}
+function setItemsProp(key, v){
+  var ch = false;
+  sel.forEach(function(id){ var x = getItem(id); if (x && x.t !== 'pen'){ if (v == null) delete x[key]; else x[key] = v; ch = true; } });
+  optColIx = -1; if (ch){ commit(); render(); }
+}
+// rectangle / ellipse -> free shape (so its boundary can be reshaped point by point)
+function toFree(it){
+  if (!it || (it.t !== 'rect' && it.t !== 'ellipse')) return false;
+  var b = itemBox(it), pts, smooth;
+  if (it.t === 'rect'){ pts = [[b.l, b.t], [b.r, b.t], [b.r, b.b], [b.l, b.b]]; smooth = false; }
+  else { var cx = (b.l + b.r) / 2, cy = (b.t + b.b) / 2, rx = (b.r - b.l) / 2, ry = (b.b - b.t) / 2; pts = []; for (var i = 0; i < 8; i++){ var a = i * Math.PI / 4; pts.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a)]); } smooth = true; }
+  it.t = 'free'; it.pts = pts.map(function(q){ return [r1(q[0]), r1(q[1])]; }); it.smooth = smooth;
+  ['x1', 'y1', 'x2', 'y2'].forEach(function(k){ delete it[k]; });
+  sel.clear(); sel.add(it.id); optColIx = -1; commit(); render(); toast('Now a free shape: drag the points, + adds one, double-click removes one');
+  return true;
 }
 function runOpt(i){
   var a = optActs[i]; if (!a || !a.run) return;
@@ -2555,7 +2940,7 @@ function isTyping(t){ return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTA
 function helpOpen(){ return $('help').classList.contains('open'); }
 function toggleHelp(force){ $('help').classList.toggle('open', force === undefined ? !helpOpen() : force); }
 function single(){ return sel.size === 1 ? sel.values().next().value : null; }
-var TOOLKEYS = {v: 'select', h: 'hand', p: 'pen', m: 'highlighter', q: 'lasso', e: 'eraser', r: 'rect', o: 'ellipse', l: 'line', a: 'arrow'};
+var TOOLKEYS = {v: 'select', h: 'hand', p: 'pen', m: 'highlighter', q: 'lasso', e: 'eraser', r: 'rect', o: 'ellipse', b: 'free', l: 'line', a: 'arrow'};
 document.addEventListener('keydown', function(e){
   if (editingId){
     if (e.isComposing || e.keyCode === 229) return;
@@ -2600,6 +2985,11 @@ document.addEventListener('keydown', function(e){
   if (k === '?'){ e.preventDefault(); toggleHelp(); return; }
   if (e.altKey && (lk === 'f') && !mod){ e.preventDefault(); toggleFileMenu(); return; }
   if (k === ' '){ e.preventDefault(); if (!spaceDown){ spaceDown = true; stage.classList.add('pan'); } return; }
+  if (tool === 'free' && freeDraft && !drag){
+    if (k === 'Enter'){ e.preventDefault(); finishFree(); return; }
+    if (k === 'Escape'){ e.preventDefault(); freeDraft = null; tempSvg.innerHTML = ''; return; }
+    if (k === 'Backspace' || k === 'Delete'){ e.preventDefault(); freeDraft.pts.pop(); if (!freeDraft.pts.length) freeDraft = null; drawTemp(); if (!freeDraft) tempSvg.innerHTML = ''; return; }
+  }
   if (k === 'Escape'){
     if (drag){ drag = null; tempSvg.innerHTML = ''; marquee.style.display = 'none'; undoLive(); return; }
     if (optColIx >= 0){ e.preventDefault(); closeCol(); render(); return; }
@@ -2607,7 +2997,12 @@ document.addEventListener('keydown', function(e){
     if (sizingId){ sizingId = null; render(); return; }
     if (tool !== 'select') setTool('select'); else { sel.clear(); kbd = false; optFocus = false; optHidden = false; lassoPoly = null; render(); } return;
   }
-  if (k === 'Delete' || k === 'Backspace'){ e.preventDefault(); sizingId = null; deleteSel(); return; }
+  if (k === 'Delete' || k === 'Backspace'){
+    e.preventDefault(); sizingId = null;
+    var hp = lastMouse && tool === 'select' && !editingId ? hitEditPoint(toWorld(lastMouse.x, lastMouse.y)) : null;
+    if (hp && (hp.kind === 'cp' || hp.kind === 'fp')){ removeEditPoint(hp); return; }
+    deleteSel(); return;
+  }
   if (k === 'Enter' || k === 'F2'){
     e.preventDefault();
     if (optFocus && optActs.length){
@@ -2659,6 +3054,11 @@ document.addEventListener('keydown', function(e){
     }
     navigate(k); return;
   }
+  var sShape = single() && getItem(single());
+  if (sShape && sShape.t !== 'pen' && !e.altKey && !e.shiftKey){
+    if (lk === 'd'){ e.preventDefault(); var dv = {solid: 'dash', dash: 'dot', dot: 'solid'}[idash(sShape)]; setItemsProp('dash', dv === 'solid' ? null : dv); toast({solid: 'Solid outline', dash: 'Dashed outline', dot: 'Dotted outline'}[dv]); return; }
+    if (lk === 'u' && sShape.t === 'free'){ e.preventDefault(); setItemsProp('smooth', !sShape.smooth); toast(sShape.smooth ? 'Smooth boundary' : 'Sharp corners'); return; }
+  }
   var sLn = single() && getLink(single());
   if (sLn){
     if (lk === 'd'){ e.preventDefault(); cycleLink('dash'); return; }
@@ -2676,6 +3076,8 @@ document.addEventListener('keydown', function(e){
   if (lk === 't'){ var s3 = single(); if (s3 && getNote(s3)){ e.preventDefault(); addChild(s3); } return; }
   if (lk === 's'){ var s4 = single(); if (s4 && (getNote(s4) || (getItem(s4) && getItem(s4).t !== 'pen'))){ sizingId = s4; kbd = true; render(); toast('Size it with Alt+arrows, Enter when done'); } return; }
   if (SHAPES[TOOLKEYS[lk]] && sel.size && tool === 'select' && insertShape(TOOLKEYS[lk])) return;
+  if (lk === 'e' && e.shiftKey && tool === 'select'){ var s5 = single(), i5 = s5 && getItem(s5); if (i5 && (i5.t === 'rect' || i5.t === 'ellipse')){ e.preventDefault(); toFree(i5); return; } }
+  if (lk === 'f' && e.shiftKey && tool === 'select'){ var s6 = single(), i6 = s6 && getItem(s6); if (i6 && resizable(i6)){ e.preventDefault(); var ni = i6.fill == null ? i6.c : null; setItemsProp('fill', ni); toast(ni == null ? 'No fill' : 'Filled'); return; } }
   if (lk === 'n'){ e.preventDefault(); snapToggle(); return; }
   if (lk === 'e' && tool === 'eraser'){ toggleEraser(); return; }
   if (TOOLKEYS[lk]){ setTool(TOOLKEYS[lk]); return; }
@@ -2742,6 +3144,9 @@ window.__nb = {
   get lassoPoly(){ return lassoPoly; }, get clip(){ return clip; }, get pasteAtMouse(){ return pasteAtMouse; },
   get dirty(){ return fileDirty; }, get fileName(){ return fileName; },
   fileJSON: function(){ return filePayload(); },
+  handles: function(){ var o = {}; handleSpots().forEach(function(h){ o[h.h] = {x: h.x, y: h.y}; }); return o; },
+  get guides(){ return drag && drag.type === 'rs' ? drag.guides : null; }, get freeDraft(){ return freeDraft; },
+  itemBox: itemBox, freePoly: freePoly, freeGhosts: freeGhosts, hitEditPoint: hitEditPoint, toFree: toFree, finishFree: finishFree, linkBP: linkBP, migrateLinks: migrateLinks, gridStep: gridStep,
   newDocument: newDocument, saveFile: saveFile, saveAs: saveAs, markClean: markClean, openFile: openFile
 };
 
